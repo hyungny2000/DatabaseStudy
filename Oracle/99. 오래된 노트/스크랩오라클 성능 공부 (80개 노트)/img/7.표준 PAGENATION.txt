@@ -1,0 +1,276 @@
+7.1 부분 범위 처리, 전체 범위 처리
+
+<ORDERS 테이블 현황>
+총 건수: 3,000,000 건
+총 BLOCK: 19,791
+
+SELECT *
+  FROM ORDERS
+ WHERE ROWNUM <= 10;
+
+SELECT *
+  FROM ORDERS
+ WHERE ROWNUM <= 10
+   AND CUSTOMER_ID = 'C00264';
+
+<ORDERS 테이블 INDEX 현황>
+IX_ORDER_N1: ORDER_DATE
+
+SELECT *
+  FROM ORDERS
+ WHERE ORDER_DATE >= TO_DATE('20120101', 'YYYYMMDD')
+   AND ORDER_DATE < TO_DATE('20120103', 'YYYYMMDD')   
+   AND ROWNUM <= 10;
+
+
+SELECT *
+  FROM ORDERS
+ WHERE ORDER_DATE >= TO_DATE('20120101', 'YYYYMMDD')
+   AND ORDER_DATE < TO_DATE('20120103', 'YYYYMMDD')   
+   AND ROWNUM <= 10;
+
+SELECT *
+  FROM ORDERS
+ WHERE ORDER_DATE >= TO_DATE('20120101', 'YYYYMMDD')
+   AND ORDER_DATE < TO_DATE('20120103', 'YYYYMMDD')   
+   AND CUSTOMER_ID = 'C13292'
+   AND ROWNUM <= 10;
+
+
+7.2 표준 PAGENATION 사용 방법
+
+<ORDERS 테이블 INDEX 현황>
+IX_ORDERS_N1 : ORDER_DATE, ORDER_MODE, EMPLOYEE_ID
+
+SELECT *
+FROM (SELECT /*+ USE_NL(A B) */
+ROWNUM RN, A.ORDER_ID, A.ORDER_DATE,  
+               B.CUST_FIRST_NAME, A.ORDER_TOTAL
+          FROM ORDERS A, CUSTOMERS B
+         WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+           AND A.ORDER_DATE >= TO_DATE('20120101', 'YYYYMMDD')
+           AND A.ORDER_DATE < TO_DATE('20120105', 'YYYYMMDD')
+         ORDER BY A.ORDER_DATE, A.ORDER_MODE, A.EMPLOYEE_ID )
+ WHERE RN >= 1 
+   AND RN <= 10;
+
+
+7.3 표준 PAGENATION 사용 - 최적의 INDEX 존재
+
+SELECT *
+  FROM (SELECT ROWNUM RN, ORDER_ID, ORDER_DATE
+             , CUST_FIRST_NAME, ORDER_TOTAL
+          FROM (
+                SELECT /*+ USE_NL(A B) */
+                       A.ORDER_ID, A.ORDER_DATE,  
+                       B.CUST_FIRST_NAME, A.ORDER_TOTAL
+                  FROM ORDERS A, CUSTOMERS B
+                 WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+                   AND A.ORDER_DATE >= TO_DATE('20120101', 'YYYYMMDD')
+                   AND A.ORDER_DATE < TO_DATE('20120105', 'YYYYMMDD')
+                 ORDER BY A.ORDER_DATE, A.ORDER_MODE, A.EMPLOYEE_ID)
+         WHERE ROWNUM <= 10)
+ WHERE RN >= 1 ;
+
+
+7.4 표준 PAGENATION 사용 - 최적의 인덱스 없음
+
+<ORDERS 테이블 INDEX 구성>
+IX_ORDERS_N1 : ORDER_DATE
+
+SELECT *
+  FROM (SELECT ROWNUM RN, ORDER_ID, ORDER_DATE
+             , CUST_FIRST_NAME, ORDER_TOTAL
+          FROM (
+                SELECT /*+ USE_NL(A B) */
+                       A.ORDER_ID, A.ORDER_DATE,  
+                       B.CUST_FIRST_NAME, A.ORDER_TOTAL
+                  FROM ORDERS A, CUSTOMERS B
+                 WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+                   AND A.ORDER_DATE >= TO_DATE('20120101', 'YYYYMMDD')
+                   AND A.ORDER_DATE < TO_DATE('20120105', 'YYYYMMDD')
+                 ORDER BY A.ORDER_DATE, A.ORDER_MODE, A.EMPLOYEE_ID)
+         WHERE ROWNUM <= 10)
+ WHERE RN >= 1 ;;
+
+
+7.5 표준 PAGENATION 사용 - 처리 순서
+
+SELECT /*+ USE_NL(A B) */
+       A.RN, A.ORDER_ID, A.ORDER_DATE
+     , B.CUST_FIRST_NAME, A.ORDER_TOTAL
+  FROM (SELECT ROWNUM RN, CUSTOMER_ID, ORDER_ID
+             , ORDER_DATE, ORDER_TOTAL
+          FROM (SELECT CUSTOMER_ID, ORDER_ID
+                     , ORDER_DATE, ORDER_TOTAL
+                  FROM ORDERS A 
+                 WHERE ORDER_DATE >= TO_DATE('20120101', 'YYYYMMDD')
+                   AND ORDER_DATE < TO_DATE('20120102', 'YYYYMMDD')
+                 ORDER BY ORDER_DATE, ORDER_MODE)
+         WHERE ROWNUM <= 10) A,
+        CUSTOMERS B
+ WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+   AND A.RN >= 1 ;
+
+
+7.6 PAGING 처리 응용
+
+<ORDER_ITEMS 테이블 INDEX 현황>
+IX_ORDER_ITEMS_N1 : ORDER_DATE
+
+<ORDER_ITEMS_RETUNR 테이블 INDEX 현황>
+IX_ORDER_ITEMS_RETUNR_N1 : RETURN_DATE
+
+SELECT *
+  FROM (
+        SELECT ROWNUM RN, ORDER_TYPE, ORDER_ID
+             , PRODUCT_ID, PRODUCT_NAME, ORDER_DATE
+             , UNIT_PRICE, QUANTITY
+          FROM (
+                SELECT '주문' ORDER_TYPE, A.ORDER_ID
+                     , A.PRODUCT_ID, B.PRODUCT_NAME
+                     , A.ORDER_DATE
+                     , A.UNIT_PRICE, A.QUANTITY
+                  FROM ORDER_ITEMS A
+                     , PRODUCTS B
+                 WHERE A.PRODUCT_ID = B.PRODUCT_ID
+                   AND A.ORDER_DATE >= TO_DATE('20120805', 'YYYYMMDD')
+                   AND A.ORDER_DATE < TO_DATE('20120807', 'YYYYMMDD')
+                UNION ALL
+                SELECT '반품' ORDER_TYPE, A.ORDER_ID
+                     , A.PRODUCT_ID, B.PRODUCT_NAME
+                     , A.RETURN_DATE
+                     , A.UNIT_PRICE, A.QUANTITY
+                  FROM ORDER_ITEMS_RETURN A
+                     , PRODUCTS B
+                 WHERE A.PRODUCT_ID = B.PRODUCT_ID
+                   AND A.RETURN_DATE >= TO_DATE('20120805', 'YYYYMMDD')
+                   AND A.RETURN_DATE < TO_DATE('20120807', 'YYYYMMDD')
+                ORDER BY RETURN_DATE)
+         WHERE ROWNUM <= 20)
+ WHERE RN >= 1
+
+
+SELECT *
+  FROM (
+        SELECT ROWNUM RN, ORDER_TYPE, ORDER_ID
+             , PRODUCT_ID, PRODUCT_NAME, ORDER_DATE
+             , UNIT_PRICE, QUANTITY
+          FROM (
+              SELECT *
+                FROM (
+                    SELECT *
+                      FROM (
+                          SELECT '주문' ORDER_TYPE, A.ORDER_ID
+                               , A.PRODUCT_ID, B.PRODUCT_NAME
+                               , A.ORDER_DATE, A.UNIT_PRICE, A.QUANTITY
+                            FROM ORDER_ITEMS A
+                               , PRODUCTS B
+                           WHERE A.PRODUCT_ID = B.PRODUCT_ID
+                             AND A.ORDER_DATE >= TO_DATE('20120805', 'YYYYMMDD')
+                             AND A.ORDER_DATE < TO_DATE('20120807', 'YYYYMMDD') 
+                           ORDER BY ORDER_DATE)
+                     WHERE ROWNUM <= 20
+                    UNION ALL
+                    SELECT *
+                      FROM (
+                          SELECT '반품' ORDER_TYPE, A.ORDER_ID
+                               , A.PRODUCT_ID, B.PRODUCT_NAME
+                               , A.ORDER_DATE, A.UNIT_PRICE, A.QUANTITY
+                            FROM ORDER_ITEMS_RETURN A
+                               , PRODUCTS B
+                           WHERE A.PRODUCT_ID = B.PRODUCT_ID
+                             AND A.RETURN_DATE >= TO_DATE('20120805', 'YYYYMMDD')
+                             AND A.RETURN_DATE < TO_DATE('20120807', 'YYYYMMDD')
+                          ORDER BY RETURN_DATE) 
+                      WHERE ROWNUM <= 20)
+                 ORDER BY ORDER_DATE)
+         WHERE ROWNUM <= 20)
+ WHERE RN >= 1;
+
+
+7.7 웹 게시판 형태에서 PAGING 처리
+
+SELECT /*+ USE_NL(A B) */
+       A.ORDER_ID
+     , A.ORDER_DATE, A.ORDER_MODE
+     , B.CUST_FIRST_NAME||'-'||B.CUST_LAST_NAME CUST_NAME
+     , A.ORDER_TOTAL
+  FROM (SELECT ROWNUM RNUM, ORDER_ID
+             , ORDER_DATE, ORDER_MODE, CUSTOMER_ID
+             , ORDER_TOTAL
+          FROM (
+                SELECT ORDER_ID, ORDER_DATE, ORDER_MODE
+                     , CUSTOMER_ID, ORDER_TOTAL
+                  FROM ORDERS_PAGING A
+                 WHERE ORDER_DATE >= NVL(TO_DATE(:ST_DT, 'YYYYMMDD'), TO_DATE('1900', 'YYYY'))
+                   AND ORDER_DATE < NVL(TO_DATE(:ED_DT, 'YYYYMMDD'), SYSDATE)
+                 ORDER BY ORDER_DATE DESC)
+         WHERE ROWNUM < :PAGE_NUM * 10 + 1) A
+     , CUSTOMERS B
+ WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+   AND A.RNUM >= (:PAGE_NUM - 1) * 10 + 1 ;
+
+
+SELECT /*+ USE_NL(A B) */
+       A.ORDER_ID, A.ORDER_DATE, A.ORDER_MODE
+     , B.CUST_FIRST_NAME||'-'||B.CUST_LAST_NAME CUST_NAME
+     , A.ORDER_TOTAL
+  FROM (SELECT ROWNUM RNUM, ORDER_ID
+             , ORDER_DATE, ORDER_MODE, CUSTOMER_ID
+             , ORDER_TOTAL
+          FROM (SELECT ORDER_ID, ORDER_DATE, ORDER_MODE
+                     , CUSTOMER_ID, ORDER_TOTAL
+                  FROM ORDERS_PAGING A
+                 WHERE ORDER_DATE >= NVL(TO_DATE(:ST_DT, 'YYYYMMDD'), TO_DATE('1900', 'YYYY'))
+                   AND ORDER_DATE < NVL(TO_DATE(:ED_DT, 'YYYYMMDD'), SYSDATE)
+                   AND EMPLOYEE_ID = DECODE(:EMPLOYEE_ID, NULL, EMPLOYEE_ID, :EMPLOYEE_ID)
+                 ORDER BY ORDER_DATE DESC)
+         WHERE ROWNUM < :PAGE_NUM * 10 + 1) A
+      , CUSTOMERS B
+ WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+   AND A.RNUM >= (:PAGE_NUM - 1) * 10 + 1;
+   
+
+SELECT /*+ USE_NL(A B) */
+       A.ORDER_ID, A.ORDER_DATE, A.ORDER_MODE
+     , B.CUST_FIRST_NAME||'-'||B.CUST_LAST_NAME CUST_NAME
+     , A.ORDER_TOTAL
+  FROM (SELECT ROWNUM RNUM, ORDER_ID, ORDER_DATE
+             , ORDER_MODE, CUSTOMER_ID, ORDER_TOTAL
+          FROM (SELECT /*+ NO_EXPAND INDEX_DESC(A IX_ORDERS_PAGING_N1) */
+                       ORDER_ID, ORDER_DATE, ORDER_MODE
+                     , CUSTOMER_ID, ORDER_TOTAL
+                  FROM ORDERS_PAGING A
+                 WHERE ORDER_DATE >= NVL(TO_DATE(:ST_DT, 'YYYYMMDD'), TO_DATE('1900', 'YYYY'))
+                   AND ORDER_DATE < NVL(TO_DATE(:ED_DT, 'YYYYMMDD'), SYSDATE)
+                   AND ORDER_STATUS = DECODE(:ORDER_STATUS, NULL, ORDER_STATUS, :ORDER_STATUS)
+                   AND :EMPLOYEE_ID IS NULL
+                 ORDER BY ORDER_DATE DESC)
+         WHERE ROWNUM < :PAGE_NUM * 10 + 1) A , CUSTOMERS B
+ WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+   AND A.RNUM >= (:PAGE_NUM - 1) * 10 + 1
+UNION ALL
+SELECT /*+ USE_NL(A B) */
+       A.ORDER_ID, A.ORDER_DATE, A.ORDER_MODE
+     , B.CUST_FIRST_NAME||'-'||B.CUST_LAST_NAME CUST_NAME
+     , A.ORDER_TOTAL
+  FROM (SELECT ROWNUM RNUM, ORDER_ID
+             , ORDER_DATE, ORDER_MODE, CUSTOMER_ID
+             , ORDER_TOTAL
+          FROM (SELECT /*+ NO_EXPAND INDEX_DESC(A IX_ORDERS_PAGING_N2) */
+                       ORDER_ID, ORDER_DATE, ORDER_MODE
+                     , CUSTOMER_ID, ORDER_TOTAL
+                  FROM ORDERS_PAGING A
+                 WHERE ORDER_DATE >= NVL(TO_DATE(:ST_DT, 'YYYYMMDD'), TO_DATE('1900', 'YYYY'))
+                   AND ORDER_DATE < NVL(TO_DATE(:ED_DT, 'YYYYMMDD'), SYSDATE)
+                   AND ORDER_STATUS = DECODE(:ORDER_STATUS, NULL, ORDER_STATUS, :ORDER_STATUS)
+                   AND EMPLOYEE_ID = :EMPLOYEE_ID
+                   AND :EMPLOYEE_ID IS NOT NULL
+                 ORDER BY ORDER_DATE DESC)
+         WHERE ROWNUM < :PAGE_NUM * 10 + 1) A, CUSTOMERS B
+ WHERE A.CUSTOMER_ID = B.CUSTOMER_ID(+)
+   AND A.RNUM >= (:PAGE_NUM - 1) * 10 + 1;
+   
+   
+

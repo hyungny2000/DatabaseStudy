@@ -1,0 +1,76 @@
+1) Expdp 파라미터 정리
+  - access :  데이터 접근 방법 - 기본값은 Automatic
+  - attach : 일시 정지된 job에 접속하는 명령어
+  - compression : Export 받으면서 압축할 데이터 지정 : 기본값은 METADATA_ONLY
+  - content : Export 받을 데이터 종류를 지정 : 기본값은 ALL
+  - directory : 파일을 저장할 디렉토리명을 지정함. (파일명 아님)
+  - dumpfile : 저장될 파일명을 지정합니다. 기본값은 expdat.dmp
+  - encryption : 저장될 파일의 암호화 여부를 지정. 기본값은 varies
+  - encryption_algorithm : 암호화에 사용될 알고리즘을 지정함. 기본값은 AES128
+  - encryption_mode : 암호화에 사용될 모드를 지정. 기본값은 varies
+  - encryption_password : 암호화에 사용될 암호를 지정
+  - estimate : 용량을 계산할 때 사용할 단위를 지정함. 기본값은 BLOCKS
+  - estimate_only : 용량 만 계산하도록 지정. 기본값은 N
+  - exclude : Export 수행 시 저외할 항목을 지정합니다.
+  - filesize : 분할 export 받을 때 1개 파일의 크기를 지정
+  - flashback_time : flashback export에 사용될 database time을 지정합니다.
+  - flashback_scn : flashback export에 사용될 SCN 번호를 지정합니다.
+  - full : 데이터베이스 전체를 export 받습니다.
+  - include : Export 할 때 포함 될 항목을 지정
+  - ip_address : PLSQL 디버거의 IP주로를 지정
+  - help : 도움말을 보여줍니다.
+  - job_name : Export 받을 때 job name을 지정합니다.
+  - logfile : Export 받을 때 작업 내용을 저장할 log file명을 지정
+  - mp_enable : 현재 세션에서 multi-processing 사용 유무를 enable/disable 합니다.
+  - network_link : DBLink 등으로 export 받을 때 사용합니다.
+  - nologfile : Export 받을 때 log file 을 생성하지 않도록 합니다.
+  - parallel : 병렬처리 개수를 지정합니다.
+  - parallel_threshold : DML 병렬처리 개수를 지정합니다.
+  - parfile : Export 수행 시 각종 파라미터들을 저장해 두는 파일명을 지정합니다.
+  - query : Export 수행 시 특정 조건을 주고 받을 수 있음.
+  - reuse_dumpfiles : 기존에 존재하던 덤프파일명을 덮어 씁니다. 기본값은 N입니다.
+  - sample : 샘플로 사용할 퍼센트를 지정합니다.
+  - schemas : Export 받을 schema를 지정합니다. exp의 onwer 옵션과 동일합니다.
+  - silent : Export 수행 시 정보를 화면에 보여줍니다. 기본값은 none입니다.
+  - status :  Export 수행 진행 내역을 화면에 보여줍니다.
+  - tables : Export를 수행할 table이름을 지정합니다.
+  - tablespaces : Export를 수행할 tablespace이름을 지정합니다.
+  - userid : Export를 수행하기 위해 사용할 계정과 암호를 지정합니다.
+
+2) Impdp 파라미터 설정
+  - attach : 작업중인 job에 접근하는 방식을 지정합니다. 
+  - content : import할 content를 지정합니다. 기본값은 ALL입니다.
+  - directory : import할 파일이 저장되어 있는 디렉토리를 지정합니다.
+  - dumpfile : import할 파일명얼 지정합니다.
+  - encryption_password : import할 때 사용할 Encryption key를 입력합니다.
+  - exclude : import할 때 제외할 항목을 지정합니다.
+  - flashback_scn : flashback import시에 사용할 scn을 지정합니다.
+  - flashback_time : flashback import시에 사용할 시간을 지정합니다.
+  - full : 전체 데이터를 import할 때 사용합니다.
+  - help : 도움말 출력
+  - include : import할 때 포함될 항목을 지정합니다.
+  - ip_address : PLSQL debugger ip주로를 입력합니다.
+  - job_name : Job name을 지정합니다.
+  - logfile : import 작업 내용을 저장할 log file 이름을 지정합니다.
+  - mp_enable : 현재 세션의 multi-processing 여부를 지정합니다.
+  - network_link : import할 때 사용할 DB Link 명을 지정합니다.
+  - nologfile : import할 작업내용을 log file로 남기지 않을 때 사용
+  - parallel : 병렬 import할 개수를 지정합니다. 기본값은 1
+  - parallel_threshold : DML Parallelism의 개수를 지정합니다.
+  - parfile : import할 때 사용할 파라미터를 적은 파라미터 파일을 지정합니다.
+  - partition_options : 파티션 테이블을 import할 때 사용하는 파라미터입니다.
+  - query : 특정 조건만 import할 때 사용하는 파라미터입니다.
+  - remap_data : 패키지나 트리거 등의 소유자를 변경할 때 사용합니다.
+  - remap_datafile : 데이터파일의 경로를 변경할 때 사용합니다.
+  - remap_schema : 소유자의 스키마를 변경할 때 사용합니다.
+  - remap_tablespace : 오브젝트의 테이블스페이스를 변경할 때 사용합니다.
+  - schemas : Import할 특정 스키마 명을 지정합니다.
+  - skip_unusable_indexes : import 시 index가 unusable 상태일 경우 그냥 skip합니다.
+  - sqlfile : DDL 문장을 특정 파일에 추출해서 저장해 줍니다.
+  - status : import 진행 상태를 화면에 보여줍니다.
+  - table_exists_action : 대상 태이블이 존재할 경우 어떻게 할 것인지를 지정합니다.
+  - tables : import할 테이블의 이름을 지정합니다.
+  - tablespaces : import할 테이블스페이스 이름을 지정합니다.
+  - transportable : Transportable data movement를 사용합니다. 기본값은 never입니다.
+  - transport_tablespaces : Transportable Tablespace option으로 기본값은 n입니다.
+  - userid : import시에 접속할 사용자 계정과 암호를 지정합니다.

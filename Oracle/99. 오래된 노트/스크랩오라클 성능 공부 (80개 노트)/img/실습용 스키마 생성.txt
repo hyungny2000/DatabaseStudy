@@ -1,0 +1,1489 @@
+
+/*******TEST SCHEMA 관련 생성 ****************************************/
+
+SELECT *
+  FROM DBA_DATA_FILES;
+
+/*******************************************************************
+* SYSTEM 또는 SYS로 로그인 해서 TABLESPACE와 USER를 생성하고
+  튜닝 스터디를 위한 권한을 준다.
+*******************************************************************/
+
+--테이블 스페이스 생성. 파일 생성 경로는 자신의 PC에 맞게 변경해준다.
+CREATE TABLESPACE APP_DATA
+DATAFILE 'D:\APP\CYSZERO\ORADATA\SDALOVE\APP_DATA01.DBF' SIZE 5000M
+SEGMENT SPACE MANAGEMENT AUTO;
+
+--USER 생성
+CREATE USER APP_USER
+IDENTIFIED BY APP_USER
+DEFAULT TABLESPACE APP_DATA
+TEMPORARY TABLESPACE TEMP
+QUOTA UNLIMITED ON APP_DATA;
+
+--권한 설정
+GRANT CONNECT, RESOURCE TO APP_USER;
+GRANT SELECT ANY DICTIONARY TO APP_USER;
+GRANT SELECT ANY TABLE TO APP_USER;
+GRANT ADVISOR TO APP_USER;
+
+/*******TEST SCHEMA 관련 생성. APP_USER로 LOGIN 해서 생성*********************************/
+
+--지역 테이블 생성 및 데이터 적재
+CREATE TABLE LOCATIONS
+AS
+SELECT 'L'||LPAD(ROWNUM, 2, '0') LOCATION_ID, C.STREET_ADDRESS, C.POSTAL_CODE
+     , C.CITY, C.STATE_PROVINCE, B.COUNTRY_NAME, A.REGION_NAME
+  FROM HR.REGIONS A
+     , HR.COUNTRIES B
+     , HR.LOCATIONS C
+ WHERE A.REGION_ID = B.REGION_ID
+   AND B.COUNTRY_ID = C.COUNTRY_ID
+UNION ALL
+SELECT 'L24', 'Jung-ku', '1004', 'Seoul', null, 'Korea', 'Asia' FROM DUAL
+UNION ALL
+SELECT 'L25', 'Sungdong-ku', '1214', 'Seoul', null, 'Korea', 'Asia' FROM DUAL
+UNION ALL
+SELECT 'L26', 'Eunpyng-ku', '3082', 'Seoul', null, 'Korea', 'Asia' FROM DUAL
+UNION ALL
+SELECT 'L27', 'Seobuk-ku', '1292', 'Cheonan', null, 'Korea', 'Asia' FROM DUAL
+UNION ALL
+SELECT 'L28', 'Suji-ku', '40109', 'Yongin', null, 'Korea', 'Asia' FROM DUAL
+UNION ALL
+SELECT 'L29', 'Geyang-ku', '1521', 'Inchon', null, 'Korea', 'Asia' FROM DUAL
+UNION ALL
+SELECT 'L30', 'Dong-ku', '40109', 'Daejun', null, 'Korea', 'Asia' FROM DUAL;
+
+--지역 테이블 PK 생성
+ALTER TABLE LOCATIONS
+ADD CONSTRAINTS IX_LOCATIONS_PK
+PRIMARY KEY(LOCATION_ID)
+USING INDEX;
+
+--부서 테이블 생성 및 데이터 적재
+CREATE TABLE DEPARTMENTS
+AS
+SELECT 'D'||LPAD(ROWNUM, 2, '0') DEPARTMENT_ID
+     , DEPARTMENT_NAME, MANAGER_ID
+     , 'L'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 31)), 2, '0') LOCATION_ID
+  FROM HR.DEPARTMENTS;
+
+--부서 테이블 PK 및 INDEX 생성
+ALTER TABLE DEPARTMENTS
+ADD CONSTRAINTS IX_DEPARTMENTS_PK
+PRIMARY KEY(DEPARTMENT_ID)
+USING INDEX;
+  
+CREATE INDEX IX_DEPARTMENTS_N1
+ON DEPARTMENTS(LOCATION_ID);
+
+--직업 테이블 생성 및 데이터 적재
+CREATE TABLE JOBS
+AS
+SELECT 'J'||LPAD(ROWNUM, 2, '0') JOB_ID
+     , JOB_TITLE, MIN_SALARY, MAX_SALARY
+  FROM HR.JOBS
+UNION ALL
+SELECT 'J20', 'IT Clerk', 3000, 5000 FROM DUAL
+UNION ALL
+SELECT 'J21', 'IT Assistant', 5000, 9000 FROM DUAL
+UNION ALL
+SELECT 'J22', 'IT PL', 9000, 15000 FROM DUAL
+UNION ALL
+SELECT 'J23', 'IT PM', 15000, 25000 FROM DUAL
+UNION ALL
+SELECT 'J24', 'IT CIO', 25000, 40000 FROM DUAL;
+
+--직업 테이블 PK 생성
+ALTER TABLE JOBS
+ADD CONSTRAINTS IX_JOBS_PK
+PRIMARY KEY(JOB_ID)
+USING INDEX;
+
+--사원 테이블 생성 및 데이터 적재
+CREATE TABLE EMPLOYEES
+AS
+WITH TEMP_EMPLOYEES AS(
+SELECT 'E'||LPAD(ROWNUM, 3, '0') EMPLOYEE_ID
+     , FIRST_NAME, LAST_NAME, EMAIL
+     , TO_DATE(TRUNC(DBMS_RANDOM.VALUE(2004, 2013))||
+               LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 3))*6-5, 2, '0')||
+               LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 31)), 2, '0'), 'YYYYMMDD') HIRE_DATE
+     , 'J'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 25)), 2, '0') JOB_ID
+     , COMMISSION_PCT
+     , 'D'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 28)), 2, '0') DEPARTMENT_ID
+  FROM HR.EMPLOYEES
+UNION ALL
+SELECT 'E'||LPAD(ROWNUM+107, 3, '0') EMPLOYEE_ID
+     , FIRST_NAME||CHR(TRUNC(DBMS_RANDOM.VALUE(97, 123)))||
+       CHR(TRUNC(DBMS_RANDOM.VALUE(97, 123))) FIRST_NAME
+     , LAST_NAME||CHR(TRUNC(DBMS_RANDOM.VALUE(97, 123)))||
+       CHR(TRUNC(DBMS_RANDOM.VALUE(97, 123))) LAST_NAME
+     , CHR(TRUNC(DBMS_RANDOM.VALUE(65, 91)))||EMAIL||
+       CHR(TRUNC(DBMS_RANDOM.VALUE(65, 91))) EMAIL     
+     , TO_DATE(TRUNC(DBMS_RANDOM.VALUE(2004, 2013))||
+               LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 3))*6-5, 2, '0')||
+               LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 31)), 2, '0'), 'YYYYMMDD') HIRE_DATE
+     , 'J'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 25)), 2, '0') JOB_ID
+     , COMMISSION_PCT
+     , 'D'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 28)), 2, '0') DEPARTMENT_ID
+  FROM HR.EMPLOYEES,
+       (SELECT ROWNUM FROM DUAL CONNECT BY LEVEL <= 5))
+SELECT A.EMPLOYEE_ID, A.FIRST_NAME, A.LAST_NAME, A.EMAIL, A.HIRE_DATE, A.JOB_ID
+     , TRUNC(DBMS_RANDOM.VALUE(B.MIN_SALARY, B.MAX_SALARY) / 100) * 100 SALARY
+     , A.COMMISSION_PCT, A.DEPARTMENT_ID
+  FROM TEMP_EMPLOYEES A, JOBS B
+ WHERE A.JOB_ID = B.JOB_ID;
+
+--사원 테이블 PK 및 INDEX 생성
+ALTER TABLE EMPLOYEES
+ADD CONSTRAINTS IX_EMPLOYEES_PK
+PRIMARY KEY(EMPLOYEE_ID)
+USING INDEX;
+
+CREATE INDEX IX_EMPLYEES_N1
+ON EMPLOYEES(DEPARTMENT_ID);
+
+CREATE INDEX IX_EMPLYEES_N2
+ON EMPLOYEES(JOB_ID);
+
+CREATE INDEX IX_EMPLYEES_N3
+ON EMPLOYEES(EMAIL);
+
+CREATE INDEX IX_EMPLYEES_N4
+ON EMPLOYEES(LAST_NAME);
+
+
+--고객 정보 테이블 생성 및 데이터 적재
+CREATE TABLE CUSTOMERS
+AS
+WITH TEMP_CUSTOMERS AS(
+SELECT 'C'||LPAD(ROWNUM, 5, '0') CUSTOMER_ID
+     , TRUNC(DBMS_RANDOM.VALUE(1, 172)) FIRST_CD
+     , TRUNC(DBMS_RANDOM.VALUE(1, 177)) LAST_CD
+     , TRUNC(DBMS_RANDOM.VALUE(1, 13)) MAIL_CD
+     , TRUNC(DBMS_RANDOM.VALUE(1, 14611)) BIRTH_DATE_CD
+     , '010-'||TRUNC(DBMS_RANDOM.VALUE(0, 10))||TRUNC(DBMS_RANDOM.VALUE(0, 10))||
+       TRUNC(DBMS_RANDOM.VALUE(0, 10))||TRUNC(DBMS_RANDOM.VALUE(0, 10))||'-'||
+       TRUNC(DBMS_RANDOM.VALUE(0, 10))||TRUNC(DBMS_RANDOM.VALUE(0, 10))||
+       TRUNC(DBMS_RANDOM.VALUE(0, 10))||TRUNC(DBMS_RANDOM.VALUE(0, 10)) PHONE_NUMBER
+     , DECODE(TRUNC(DBMS_RANDOM.VALUE(0, 2)), 0, 'F', 'M') GENDER
+     , DECODE(TRUNC(DBMS_RANDOM.VALUE(0, 2)), 0, 'Y', 'N') WEDDING_TYPE
+     , DECODE(TRUNC(DBMS_RANDOM.VALUE(1, 126)), 1, '공인노무사',  2, '세무사',  3, '목욕탕업',  4, '기타특수학교',  5, '임대소득자' 
+                                              , 6, '전문직',  7, '한방병원의사',  8, '상품중개업',  9, '기타학교법인',  10, '기타도매업' 
+                                              , 11, '일반의원의사',  12, '간호조무사',  13, '사립학교직원',  14, '어업인',  15, '손해사정인' 
+                                              , 16, '지도직공무원',  17, '감정평가사',  18, '약사',  19, '학생',  20, '사립유치원' 
+                                              , 21, '도매',  22, '군무원',  23, '변리사',  24, '기타학원',  25, '축산인' 
+                                              , 26, '농업인',  27, '연금소득자',  28, '일반병원의사',  29, '조합계약직',  30, '중앙회계약직' 
+                                              , 31, '일반기업체',  32, '사병',  33, '수의사',  34, '연구직공무원',  35, '개인기업' 
+                                              , 36, '학원사무직원',  37, '건설업',  38, '기타',  39, '검사',  40, '주부',  41, '중앙회일반직' 
+                                              , 42, '금융업',  43, '개인사업자',  44, '의료계',  45, '장교',  46, '조합기타',  47, '기타서비스' 
+                                              , 48, '특수별정직',  49, '직업훈련원',  50, '경찰공무원',  51, '대학교',  52, '법조계',  53, '치과병원의사' 
+                                              , 54, '기타소득자',  55, '배당소득자',  56, '관세사',  57, '조합일반직',  58, '특수정무직',  59, '종교인' 
+                                              , 60, '퇴직교사',  61, '기타퇴직자',  62, '소방공무원',  63, '종합소매업',  64, '변호사',  65, '음식점업' 
+                                              , 66, '도선사',  67, '상장기업',  68, '국회의원',  69, '예술가',  70, '초등학교',  71, '기타금융기관' 
+                                              , 72, '등록법인',  73, '기타운송업',  74, '담배도매업',  75, '공인중계사',  76, '간호사기타',  77, '창고업' 
+                                              , 78, '치과의원의사',  79, '무점포소매업',  80, '제조업',  81, '공안직공무원',  82, '군인장교기타',  83, '일반직공무원' 
+                                              , 84, '기타의료원',  85, '숙박업',  86, '의료기사',  87, '세탁업',  88, '법무사',  89, '한약사' 
+                                              , 90, '기타잡지',  91, '기타자격증',  92, '연구학술',  93, '부동산업',  94, '스포츠인',  95, '이자소득자' 
+                                              , 96, '청원경찰',  97, '축산업인',  98, '통신업',  99, '기타법인',  100, '사업소득자',  101, '공무원및군인' 
+                                              , 102, '언론계',  103, '기능직공무원',  104, '급여소득자',  105, '보험설계사',  106, '지방민영방송',  107, '광고업' 
+                                              , 108, '판사',  109, '건축사',  110, '본회퇴직동인',  111, '한의원의사',  112, '임업인',  113, '숙박.음식' 
+                                              , 114, '의약품소매업',  115, '의료업',  116, '소매',  117, '음식료.담배',  118, '의사기타',  119, '본회임직원' 
+                                              , 120, '퇴직공무원',  121, '자회사',  122, '중고품소매업',  123, '전문대학교',  124, '공인회계사',  125, '중앙회기타' 
+                                              ) CUST_JOB_NAME
+     , TRUNC(DBMS_RANDOM.VALUE(1, 11)) INCOME_LEVEL
+  FROM DUAL
+CONNECT BY LEVEL <= 50000)
+SELECT A.CUSTOMER_ID, B.CUST_FIRST_NAME, C.CUST_LAST_NAME
+     , UPPER(TRIM(REPLACE(SUBSTR(B.CUST_FIRST_NAME, 1, TRUNC(DBMS_RANDOM.VALUE(1, 6))), '.', ''))||
+             TRIM(REPLACE(SUBSTR(C.CUST_LAST_NAME, 1, TRUNC(DBMS_RANDOM.VALUE(1, 6))), '.', '')))||
+       '@'||D.MAIL_NAME EMAIL
+     , E.DATE_ID BIRTHDAY, A.PHONE_NUMBER, A.GENDER, A.WEDDING_TYPE, A.CUST_JOB_NAME
+  FROM TEMP_CUSTOMERS A
+     , (SELECT ROW_NUMBER() OVER(ORDER BY NULL) FIRST_CD
+             , CUST_FIRST_NAME
+          FROM OE.CUSTOMERS
+         GROUP BY CUST_FIRST_NAME) B
+     , (SELECT ROW_NUMBER() OVER(ORDER BY NULL) LAST_CD
+             , CUST_LAST_NAME
+          FROM OE.CUSTOMERS
+         GROUP BY CUST_LAST_NAME) C
+     , (SELECT ROWNUM MAIL_CD
+             , DECODE(ROWNUM, 1, 'HANMAIL.NET', 2, 'HOTMAIL.COM', 3, 'HANMIRE.NET', 4, 'LYCOS.CO.KR'
+                            , 5, 'EMPAL.COM', 6, 'PARAN.COM', 7, 'NAVER.COM', 8, 'YAHOO.COM'
+                            , 9, 'NATE.COM', 10, 'GMAIL.COM', 11, 'ORACLE.COM', 12, 'SAMSUNG.NET') MAIL_NAME
+          FROM DUAL
+        CONNECT BY LEVEL <= 12) D
+     , (SELECT ROWNUM DATE_CD
+             , TO_DATE(YYYY||MM||DD, 'YYYYMMDD') DATE_ID
+          FROM (SELECT LPAD(ROWNUM,2,'0') MM FROM DUAL CONNECT BY LEVEL <= 12)
+             , (SELECT LPAD(ROWNUM,2,'0') DD FROM DUAL CONNECT BY LEVEL <= 31)
+             , (SELECT ROWNUM + 1970 YYYY FROM DUAL CONNECT BY LEVEL <= 40)
+         WHERE DD<=DECODE(MM,'01','31','03','31','04','30','05','31','06','30',
+                             '07','31','08','31','09','30','10','31','11','30','12','31',
+                             '02',DECODE(MOD(TO_NUMBER(YYYY),4),0,'29','28')) ) E
+ WHERE A.FIRST_CD = B.FIRST_CD
+   AND A.LAST_CD = C.LAST_CD
+   AND A.MAIL_CD = D.MAIL_CD
+   AND A.BIRTH_DATE_CD = E.DATE_CD
+;
+  
+ALTER TABLE CUSTOMERS
+ADD CONSTRAINTS IX_CUSTOMERS_PK
+PRIMARY KEY(CUSTOMER_ID)
+USING INDEX;
+
+
+--제품 테이블 생성 및 데이터 적재
+CREATE TABLE PRODUCTS
+AS
+SELECT 'P'||LPAD(ROWNUM, 3, '0') PRODUCT_ID
+     , PRODUCT_NAME
+     , CATEGORY_ID
+     , WEIGHT_CLASS
+     , WARRANTY_PERIOD
+     , SUPPLIER_ID
+     , PRODUCT_STATUS
+     , NVL(LIST_PRICE, ROUND(DBMS_RANDOM.VALUE(20, 50))) LIST_PRICE
+     , MIN_PRICE
+     , CATALOG_URL
+     , PRODUCT_DESCRIPTION
+  FROM OE.PRODUCT_INFORMATION;
+  
+--제품 테이블 PK 생성
+ALTER TABLE PRODUCTS
+ADD CONSTRAINTS IX_PRODUCTS_PK
+PRIMARY KEY(PRODUCT_ID)
+USING INDEX;
+
+-------------------------------------------------------------------------------------------
+
+--주문 정보 테이블 생성 및 데이터 적재
+CREATE TABLE ORDERS
+AS
+WITH TEMP_ORDERS AS(
+SELECT /*+ MATERIALIZE */
+       TRUNC(DBMS_RANDOM.VALUE(1, 2193)) ORDER_DATE_CD
+     , DECODE(TRUNC(DBMS_RANDOM.VALUE(0, 2)), 1, 'direct', 'online') ORDER_MODE
+     , 'C'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 50001)), 5, '0') CUSTOMER_ID
+     , 'E'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 643)), 3, '0') EMPLOYEE_ID
+     , TRUNC(DBMS_RANDOM.VALUE(1, 11)) ORDER_STATUS
+     , 0 ORDER_TOTAL
+  FROM DUAL
+CONNECT BY LEVEL <= 3000000)
+SELECT 'O'||LPAD(ROW_NUMBER() OVER(ORDER BY A.ORDER_DATE_CD), 8, '0') ORDER_ID
+     , TO_DATE(B.DATE_ID||LPAD(TRUNC(DBMS_RANDOM.VALUE(0, 24)), 2, '0')||
+               LPAD(TRUNC(DBMS_RANDOM.VALUE(0, 60)), 2, '0')||
+               LPAD(TRUNC(DBMS_RANDOM.VALUE(0, 60)), 2, '0'), 'YYYYMMDDHH24MISS') ORDER_DATE
+     , ORDER_MODE, CUSTOMER_ID, EMPLOYEE_ID, ORDER_STATUS, ORDER_TOTAL  
+  FROM TEMP_ORDERS A
+     , (SELECT /*+ NO_MERGE */ ROWNUM DATE_CD
+             , YYYY||MM||DD DATE_ID
+          FROM (SELECT LPAD(ROWNUM,2,'0') MM FROM DUAL CONNECT BY LEVEL <= 12)
+             , (SELECT LPAD(ROWNUM,2,'0') DD FROM DUAL CONNECT BY LEVEL <= 31)
+             , (SELECT ROWNUM + 2006 YYYY FROM DUAL CONNECT BY LEVEL <= 6)
+         WHERE DD<=DECODE(MM,'01','31','03','31','04','30','05','31','06','30',
+                             '07','31','08','31','09','30','10','31','11','30','12','31',
+                             '02',DECODE(MOD(TO_NUMBER(YYYY),4),0,'29','28')) ) B
+ WHERE A.ORDER_DATE_CD = B.DATE_CD;
+
+--주문 테이블의 PK 생성
+ALTER TABLE ORDERS
+ADD CONSTRAINTS IX_ORDERS_PK
+PRIMARY KEY(ORDER_ID)
+USING INDEX;
+
+
+--주문 테이블 INDEX 생성. 
+--책을 읽다 보면 주문 테이블 INDEX는 수시로 변경이 되기 때문에 
+--책을 읽으면서 INDEX 현황에 맞추어 생성을 한다.
+CREATE INDEX IX_ORDERS_N1
+ON ORDERS(ORDER_DATE, ORDER_MODE, EMPLOYEE_ID);
+
+CREATE INDEX IX_ORDERS_N2
+ON ORDERS(EMPLOYEE_ID, ORDER_DATE);
+
+CREATE INDEX IX_ORDERS_N3
+ON ORDERS(CUSTOMER_ID, ORDER_DATE);
+
+-------------------------------------------------------------------------------------------
+
+--주문 항목 정보 테이블 생성 및 데이터 적재
+--100만건으로 생성
+CREATE TABLE ORDER_ITEMS
+NOLOGGING
+AS
+WITH TEMP_ORDER_ITEMS AS(
+SELECT 'O'||LPAD(TRUNC(DBMS_RANDOM.VALUE(0, 100000))+1, 8, '0') ORDER_ID --주문번호 분배
+     , 'P'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 289)), 3, '0') PRODUCT_ID
+     , TRUNC(DBMS_RANDOM.VALUE(1, 10)) QUANTITY
+  FROM DUAL
+CONNECT BY LEVEL <= 1000000)
+SELECT ORDER_ID, PRODUCT_ID, ORDER_DATE, UNIT_PRICE
+     , SUM(QUANTITY) QUANTITY
+  FROM (
+        SELECT /*+ USE_HASH(A B C) LEADING(C) */
+               A.ORDER_ID, A.PRODUCT_ID
+             , B.ORDER_DATE
+             , C.LIST_PRICE UNIT_PRICE
+             , A.QUANTITY
+          FROM TEMP_ORDER_ITEMS A, ORDERS B, PRODUCTS C
+         WHERE A.ORDER_ID = B.ORDER_ID
+           AND A.PRODUCT_ID = C.PRODUCT_ID)
+ GROUP BY ORDER_ID, PRODUCT_ID, ORDER_DATE, UNIT_PRICE;
+
+--100만건씩 적재
+BEGIN
+
+  FOR I IN 1..29
+  LOOP
+    INSERT /*+ APPEND */ INTO ORDER_ITEMS
+    WITH TEMP_ORDER_ITEMS AS(
+    SELECT 'O'||LPAD(TRUNC(DBMS_RANDOM.VALUE(100000*I, 100000*I+100000))+1, 8, '0') ORDER_ID
+         , 'P'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 289)), 3, '0') PRODUCT_ID
+         , TRUNC(DBMS_RANDOM.VALUE(1, 10)) QUANTITY
+      FROM DUAL
+    CONNECT BY LEVEL <= 1000000)
+    SELECT ORDER_ID, PRODUCT_ID, ORDER_DATE, UNIT_PRICE
+         , SUM(QUANTITY) QUANTITY
+      FROM (
+            SELECT /*+ USE_HASH(A B C) LEADING(C) */
+                   A.ORDER_ID, A.PRODUCT_ID
+                 , B.ORDER_DATE
+                 , C.LIST_PRICE UNIT_PRICE
+                 , A.QUANTITY
+              FROM TEMP_ORDER_ITEMS A, ORDERS B, PRODUCTS C
+             WHERE A.ORDER_ID = B.ORDER_ID
+               AND A.PRODUCT_ID = C.PRODUCT_ID)
+     GROUP BY ORDER_ID, PRODUCT_ID, ORDER_DATE, UNIT_PRICE;
+     
+     COMMIT;
+   END LOOP;
+
+END;
+/
+
+--주문의 주문총금액 컬럼에 주문 항목의 제품단가*수량의 값을 UPDATE한다.
+MERGE INTO ORDERS A
+USING (
+      SELECT ORDER_ID, SUM(UNIT_PRICE*QUANTITY) ORDER_TOTAL
+        FROM ORDER_ITEMS
+       GROUP BY ORDER_ID) B
+ON (A.ORDER_ID = B.ORDER_ID)
+WHEN MATCHED THEN
+    UPDATE SET A.ORDER_TOTAL = B.ORDER_TOTAL;
+
+--주문항목 PK 생성
+ALTER TABLE ORDER_ITEMS
+ADD CONSTRAINTS IX_ORDER_ITEMS_PK
+PRIMARY KEY(ORDER_ID, PRODUCT_ID)
+USING INDEX;
+
+--주문 항목 INDEX 생성. 
+--책을 읽다 보면 주문 항목 테이블 INDEX는 수시로 변경이 되기 때문에 
+--책을 읽으면서 INDEX 현황에 맞추어 생성 및 삭제를 한다.
+CREATE INDEX IX_ORDER_ITEMS_N1
+ON ORDER_ITEMS(ORDER_DATE);
+
+CREATE INDEX IX_ORDER_ITEMS_N2
+ON ORDER_ITEMS(PRODUCT_ID, ORDER_DATE);
+
+
+--주문 항목의 제품별 반품 데이터 테이블 생성 및 데이터 적재
+CREATE TABLE ORDER_ITEMS_RETURN
+NOLOGGING
+AS
+WITH TEMP_DATA AS(
+SELECT /*+ FULL(ORDER_ITEMS) MATERIALIZE */
+       ORDER_ID, PRODUCT_ID
+     , ORDER_DATE + DBMS_RANDOM.VALUE(2, 10) RETURN_DATE
+     , UNIT_PRICE
+     , ROUND(DBMS_RANDOM.VALUE(0, QUANTITY)) QUANTITY
+  FROM ORDER_ITEMS
+ WHERE PRODUCT_ID BETWEEN 'P'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 289)), 3, '0') 
+                      AND 'P'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 289)), 3, '0'))
+SELECT *
+  FROM TEMP_DATA
+ WHERE PRODUCT_ID BETWEEN 'P'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 289)), 3, '0') 
+                      AND 'P'||LPAD(TRUNC(DBMS_RANDOM.VALUE(1, 289)), 3, '0');
+
+--주문 항목 반품 테이블 PK 생성
+ALTER TABLE ORDER_ITEMS_RETURN
+ADD CONSTRAINTS ORDER_ITEMS_RETURN_PK 
+PRIMARY KEY(ORDER_ID, PRODUCT_ID)
+USING INDEX;
+
+--주문 항목 반품 테이블 INDEX 생성
+CREATE INDEX IX_ORDER_ITEMS_RETURN_N1
+ON ORDER_ITEMS_RETURN(RETURN_DATE);
+
+
+--판매 테이블 생성 및 데이터 적재
+CREATE TABLE SALES
+AS
+SELECT TO_CHAR(A.ORDER_DATE, 'YYYYMMDD') ORDER_DATE
+     , A.ORDER_MODE
+     , A.CUSTOMER_ID
+     , A.EMPLOYEE_ID
+     , B.PRODUCT_ID
+     , COUNT(*) ORDER_QTY
+     , SUM(B.UNIT_PRICE) ORDER_AMT
+  FROM ORDERS A,
+       ORDER_ITEMS B
+ WHERE A.ORDER_ID = B.ORDER_ID
+ GROUP BY TO_CHAR(A.ORDER_DATE, 'YYYYMMDD')
+        , A.ORDER_MODE
+        , A.CUSTOMER_ID
+        , A.EMPLOYEE_ID
+        , B.PRODUCT_ID
+;
+
+--판매 테이블에 INDEX 생성. 
+--책을 읽다 보면 판매 테이블 INDEX는 수시로 변경이 되기 때문에 
+--책을 읽으면서 INDEX 현황에 맞추어 생성 및 삭제를 해준다.
+CREATE INDEX IX_SALES_N1
+ON SALES(CUSTOMER_ID, ORDER_DATE);
+
+CREATE INDEX IX_SALES_N2
+ON SALES(EMPLOYEE_ID, ORDER_DATE);
+
+CREATE INDEX IX_SALES_N3
+ON SALES(ORDER_DATE, PRODUCT_ID);
+
+CREATE INDEX IX_SALES_N4
+ON SALES(PRODUCT_ID, ORDER_DATE);
+
+--스키마 통계 수집
+EXEC DBMS_STATS.GATHER_SCHEMA_STATS(OWNNAME => 'APP_USER',ESTIMATE_PERCENT => DBMS_STATS.AUTO_SAMPLE_SIZE, METHOD_OPT => 'FOR ALL COLUMNS SIZE AUTO');
+
+--테이블 별로 통계수집 필요할 때 사용
+EXEC DBMS_STATS.GATHER_TABLE_STATS(OWNNAME=>'APP_USER', TABNAME=>'ORDERS', ESTIMATE_PERCENT=>DBMS_STATS.AUTO_SAMPLE_SIZE, METHOD_OPT => 'FOR ALL COLUMNS SIZE AUTO');
+
+
+/******************************************************************************************************/
+
+
+--응용 튜닝 부분에서 사용할 테이블 생성
+CREATE TABLE TMP_STD_TERMS
+(TERM_ID VARCHAR2(10),
+ TERM_NAME VARCHAR2(100),
+ TERM_UNDERBAR_DELIMITED VARCHAR(300));
+
+INSERT INTO TMP_STD_TERMS VALUES('T000000001', '경제가공상품미곡류매출금액', '경제_가공_상품_미곡류_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000002', '경제구매상품총매출금액', '경제_구매_상품_총_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000003', '구매상품브랜드코드', '구매_상품_브랜드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000004', '유통전자상품권구매금액', '유통_전자상품권_구매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000005', '수신상품건수', '수신_상품_건수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000006', '유통센터상품행사포인트', '유통센터_상품_행사_포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000007', '유통상품행사포인트', '유통_상품_행사_포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000008', '상품권유내용', '상품_권유_내용');
+INSERT INTO TMP_STD_TERMS VALUES('T000000009', '섭외상품코드', '섭외_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000010', '중앙회개인심사상품코드', '중앙회_개인_심사_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000011', '중앙회여신상품코드', '중앙회_여신_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000012', '손해공제상품별유형코드명', '손해_공제_상품별_유형코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000013', '구매상품약어명', '구매_상품_약어명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000014', '유통센터상품행사포인트', '유통센터_상품_행사_포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000015', '기쁨상품에러여부', '기쁨상품_에러_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000016', '우체국통신판매상품번호', '우체국_통신판매_상품_번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000017', '상품외상매출잔액', '상품_외상매출_잔액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000018', '유가증권파생상품종목코드', '유가증권_파생상품_종목_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000019', '저축신탁상품코드', '저축_신탁상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000020', '손해공제상품별유형코드', '손해_공제_상품별_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000021', '신탁상품공통규정상세코드', '신탁상품_공통_규정_상세코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000022', '신탁상품공통규정정의코드', '신탁상품_공통_규정_정의_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000023', '신탁상품공통상품코드', '신탁상품_공통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000024', '청약금리상품코드', '청약_금리_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000025', '조합상품등록비트', '조합_상품_등록_비트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000026', '신탁상품공통코드설명', '신탁상품_공통_코드_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000027', '수신상품명', '수신_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000028', '수신상품규정상세코드PID', '수신_상품_규정_상세코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000029', '수신상품규정상세PID', '수신_상품_규정_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000030', '수신상품규정정의코드PID', '수신_상품_규정_정의_코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000031', '수신상품상세PID', '수신_상품_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000032', '수익증권상품결산내역PID', '수익증권_상품_결산_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000033', '수익증권상품결제내역PID', '수익증권_상품_결제_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000034', '수익증권상품속성PID', '수익증권_상품_속성_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000035', '수익증권상품운용사상세PID', '수익증권_상품_운용사_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000036', '수익증권상품펀드별좌수내역PID', '수익증권_상품_펀드별_좌수_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000037', '수익증권상품펀드전환매핑내역PID', '수익증권_상품_펀드_전환_매핑_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000038', '수익증권상품펀드편입종목내역PID', '수익증권_상품_펀드_편입_종목_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000039', '수익증권상품해외뮤추얼낙약내역PID', '수익증권_상품_해외_뮤추얼_낙약_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000040', '신탁상품공통지점별한도내역PID', '신탁상품_공통_지점별_한도_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000041', '신탁상품공통펀드기준가격내역PID', '신탁상품_공통_펀드_기준_가격_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000042', '신탁상품공통펀드수수료상세PID', '신탁상품_공통_펀드_수수료_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000043', '신탁상품공통펀드연결PID', '신탁상품_공통_펀드_연결_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000044', '신탁상품공통펀드좌수관리내역PID', '신탁상품_공통_펀드_좌수_관리_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000045', '신탁상품규정상세코드PID', '신탁상품_규정_상세코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000046', '신탁상품규정상세PID', '신탁상품_규정_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000047', '신탁상품규정정의코드PID', '신탁상품_규정_정의_코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000048', '신탁상품금리내역PID', '신탁상품_금리_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000049', '신탁상품기준가격상품속성PID', '신탁상품_기준_가격_상품_속성_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000050', '신탁상품보수율내역PID', '신탁상품_보수율_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000051', '신탁상품수익률내역PID', '신탁상품_수익률_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000052', '신탁상품펀드별좌수내역PID', '신탁상품_펀드별_좌수_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000053', '청약상품구비서류내역PID', '청약_상품_구비_서류_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000054', '상위유가증권파생상품종목코드', '상위_유가증권_파생상품_종목_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000055', '청약상품금리상세PID', '청약_상품_금리_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000056', '청약상품금액상세PID', '청약_상품_금액_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000057', '청약상품기간상세PID', '청약_상품_기간_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000058', '청약상품서류상세PID', '청약_상품_서류_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000059', '청약상품세금우대상세PID', '청약_상품_세금우대_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000060', '청약상품순위자격상세PID', '청약_상품_순위_자격_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000061', '청약상품주택상세PID', '청약_상품_주택_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000062', '청약상품지역내역PID', '청약_상품_지역_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000063', '수익증권상품이전보수수령기준일자', '수익증권_상품_이전B_보수_수령_기준_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000064', '신탁상품공통적용시작일자', '신탁상품_공통_적용_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000065', '신탁상품공통적용종료일자', '신탁상품_공통_적용_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000066', '청약상품금리내역PID', '청약_상품_금리_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000067', '수익증권상품수익증권가입단위금액', '수익증권_상품_수익증권_가입_단위_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000068', '수익증권상품임의식신규최저금액', '수익증권_상품_임의식_신규_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000069', '수익증권상품임의식추가매입최저금액', '수익증권_상품_임의식_추가_매입_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000070', '수익증권상품최고가입한도금액', '수익증권_상품_최고_가입_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000071', '수익증권상품최저가입한도금액', '수익증권_상품_최저_가입_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000072', '신탁상품공통전일월중기준가격합계', '신탁상품_공통_전일_월중_기준_가격합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000073', '신탁상품지급소득세합계', '신탁상품_지급_소득세합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000074', '신탁상품공통상세설명', '신탁상품_공통_상세_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000075', '파생상품거래수수료', '파생상품_거래_수수료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000076', '상품크기코드명', '상품_크기_코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000077', '파생상품수정거래단위수량', '파생상품_수정_거래_단위_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000078', '파생상품입출유형코드', '파생상품_입출_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000079', '상호금융상품종류코드', '상호_금융_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000080', '유가증권상품구분코드', '유가증권_상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000081', '성과측정상품구분코드', '성과_측정_상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000082', 'KOFEX상품구분코드', 'KOFEX_상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000083', '신탁자산파생상품운용금액', '신탁_자산_파생상품_운용_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000084', '상품권거래일련번호', '상품권_거래_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000085', '시작상품권번호', '시작_상품권_번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000086', '상품권매수', '상품권_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000087', '상품권발행사무소코드', '상품권_발행_사무소코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000088', '상품권지급사무소코드', '상품권_지급_사무소코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000089', '파생상품운용구분코드', '파생상품_운용_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000090', '수익증권상품운용사펀드코드', '수익증권_상품_운용사_펀드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000091', '수익증권상품위탁사상태코드', '수익증권_상품_위탁사_상태코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000092', '수익증권상품위탁사코드', '수익증권_상품_위탁사_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000093', '수익증권상품이전펀드코드', '수익증권_상품_이전_펀드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000094', '수익증권상품자산구분코드', '수익증권_상품_자산_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000095', '수익증권상품자산등급구분코드', '수익증권_상품_자산_등급_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000096', '신탁분개상품구분코드', '신탁_분개_상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000097', '수익증권상품환매처리좌수', '수익증권_상품_환매_처리_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000098', '신탁상품계약기간월수', '신탁상품_계약_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000099', '신탁상품계약기간일수', '신탁상품_계약_기간_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000100', '수익증권상품보수계산기간월수', '수익증권_상품_보수_계산_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000101', '수익증권상품질권설정비율', '수익증권_상품_질권설정_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000102', '수익증권상품본점소재지기타동이하주소', '수익증권_상품_본점_소재지_기타_동이하주소');
+INSERT INTO TMP_STD_TERMS VALUES('T000000103', '청약상품필수선택구분코드', '청약_상품_필수_선택_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000104', '수익증권상품수수료', '수익증권_상품_수수료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000105', '수익증권상품순자산단위금액', '수익증권_상품_순자산_단위_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000106', '수익증권상품수탁사보수', '수익증권_상품_수탁사_보수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000107', '수익증권상품시가반영장부금액', '수익증권_상품_시가_반영_장부_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000108', '수익증권상품시가반영장부단가', '수익증권_상품_시가_반영_장부_단가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000109', '수익증권상품액면금액', '수익증권_상품_액면금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000110', '수익증권상품운용사통보분분배금액', '수익증권_상품_운용사_통보분_분배_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000111', '수익증권상품원본기준가격', '수익증권_상품_원본_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000112', '수익증권상품위탁사보수', '수익증권_상품_위탁사_보수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000113', '수익증권상품장부금액', '수익증권_상품_장부_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000114', '수익증권상품장부적수', '수익증권_상품_장부_적수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000115', '수익증권상품장부단가', '수익증권_상품_장부_단가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000116', '수익증권상품재투자금액', '수익증권_상품_재투자_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000117', '수익증권상품재투자과세기준가격', '수익증권_상품_재투자_과세_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000118', '수익증권상품재투자기준가격', '수익증권_상품_재투자_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000119', '수익증권상품적립식신규최저금액', '수익증권_상품_적립식_신규_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000120', '수익증권상품적립식추가매입최저금액', '수익증권_상품_적립식_추가_매입_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000121', '수신상품코드', '수신_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000122', '수익증권상품거래구분코드', '수익증권_상품_거래_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000123', '수익증권상품상환좌수', '수익증권_상품_상환_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000124', '수익증권상품설정좌수', '수익증권_상품_설정_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000125', '수익증권상품설정증감좌수', '수익증권_상품_설정_증감_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000126', '수익증권상품설정한도좌수', '수익증권_상품_설정_한도_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000127', '수익증권상품신탁기간월수', '수익증권_상품_신탁_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000128', '수익증권상품일반미매각좌수', '수익증권_상품_일반_미매각_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000129', '수익증권상품재투자좌수', '수익증권_상품_재투자_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000130', '수익증권상품전환가능횟수', '수익증권_상품_전환_가능_횟수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000131', '수익증권상품정산매각좌수', '수익증권_상품_정산_매각_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000132', '수익증권상품정산미매각좌수', '수익증권_상품_정산_미매각_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000133', '수익증권상품정산환매좌수', '수익증권_상품_정산_환매_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000134', '수익증권상품지점별배정미매각좌수', '수익증권_상품_지점별_배정_미매각_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000135', '수익증권상품최단저축기간월수', '수익증권_상품_최단_저축_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000136', '수익증권상품최장저축기간월수', '수익증권_상품_최장저축_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000137', '신탁공통JC하나로상품여부', '신탁공통_JC하나로상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000138', '수익증권상품추가설정좌수', '수익증권_상품_추가_설정_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000139', '수익증권상품통장표시저축기간월수', '수익증권_상품_통장_표시_저축_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000140', '수익증권상품해지좌수', '수익증권_상품_해지_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000141', '수익증권상품환매신청좌수', '수익증권_상품_환매_신청_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000142', '수익증권상품환매제한기간월수', '수익증권_상품_환매_제한_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000143', '수익증권상품환매좌수', '수익증권_상품_환매_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000144', '수익증권상품해지상환일자', '수익증권_상품_해지_상환_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000145', '수익증권상품해지일자', '수익증권_상품_해지_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000146', '수익증권상품환매기준가격적용일자', '수익증권_상품_환매_기준_가격_적용_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000147', '수익증권상품등록조작자ID카드번호', '수익증권_상품_등록_조작자ID카드번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000148', '수익증권상품조작자ID카드번호', '수익증권_상품_조작자ID카드번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000149', '수익증권상품책임자ID카드번호', '수익증권_상품_책임자ID카드번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000150', '신탁상품비과세고수익여부', '신탁상품_비과세_고수익_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000151', '신탁상품생계형여부', '신탁상품_생계형_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000152', '신탁상품세금우대여부', '신탁상품_세금우대_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000153', '신탁상품장기주택마련저축여부', '신탁상품_장기주택마련저축_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000154', '신탁상품장기증권여부', '신탁상품_장기_증권_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000155', '신탁상품적립식지급가능여부', '신탁상품_적립식_지급_가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000156', '신탁상품전환형여부', '신탁상품_전환형_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000157', '신탁상품펀드유형코드', '신탁상품_펀드_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000158', '신탁상품펀드중도수수료구분코드', '신탁상품_펀드_중도_수수료_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000159', '청약상품거래구분코드', '청약_상품_거래_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000160', '청약상품경과기간코드', '청약_상품_경과_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000161', '청약상품구비서류구분코드', '청약_상품_구비_서류_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000162', '청약상품구비서류목적구분코드', '청약_상품_구비_서류_목적_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000163', '청약상품금액적용구분코드', '청약_상품_금액_적용_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000164', '청약상품금액코드', '청약_상품_금액_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000165', '신탁상품판매가능여부', '신탁상품_판매_가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000166', '청약상품국민기초생활대상자여부', '청약_상품_국민기초생활대상자_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000167', '청약상품납입횟수기준존재여부', '청약_상품_납입횟수_기준_존재_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000168', '수익증권상품모집개시일자', '수익증권_상품_모집_개시_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000169', '수익증권상품모집종료일자', '수익증권_상품_모집_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000170', '수익증권상품발행일자', '수익증권_상품_발행_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000171', '청약상품기간코드', '청약_상품_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000172', '청약상품내방고객구분코드', '청약_상품_내방_고객_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000173', '청약상품무주택세대주기간코드', '청약_상품_무주택_세대주_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000174', '청약상품선택그룹코드', '청약_상품_선택_그룹_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000175', '청약상품성별구분코드', '청약_상품_성별_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000176', '청약상품세금우대구분코드', '청약_상품_세금우대_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000177', '청약상품순위구분코드', '청약_상품_순위_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000178', '청약상품월평균소득기준코드', '청약_상품_월_평균_소득_기준코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000179', '청약상품금리구분코드', '청약_상품_금리_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000180', '청약상품금리기간구분코드', '청약_상품_금리_기간_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000181', '청약상품금리기간코드', '청약_상품_금리_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000182', '청약상품장애인구분코드', '청약_상품_장애인_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000183', '청약상품종별코드', '청약_상품_종별코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000184', '청약상품주택구분코드', '청약_상품_주택_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000185', '청약상품지역구분코드', '청약_상품_지역_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000186', '청약상품지역코드', '청약_상품_지역_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000187', '청약상품추가징수조건구분코드', '청약_상품_추가_징수_조건_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000188', '신탁공통계약이전전출상품명', '신탁공통_계약_이전_전출_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000189', '청약상품납입단위금액', '청약_상품_납입_단위_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000190', '청약상품예치한도금액', '청약_상품_예치_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000191', '청약상품예치한도제한금액', '청약_상품_예치_한도_제한_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000192', '청약상품최대납입금액', '청약_상품_최대_납입_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000193', '청약상품최소납입금액', '청약_상품_최소_납입_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000194', '청약상품한도금액', '청약_상품_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000195', '수신상품상세설명', '수신_상품_상세_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000196', '수신상품적요내용', '수신_상품_적요_내용');
+INSERT INTO TMP_STD_TERMS VALUES('T000000197', '수신상품코드설명', '수신_상품_코드_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000198', '신탁상품적요내용', '신탁상품_적요_내용');
+INSERT INTO TMP_STD_TERMS VALUES('T000000199', '청약상품금리설명', '청약_상품_금리_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000200', '청약상품주택구분내용', '청약_상품_주택_구분_내용');
+INSERT INTO TMP_STD_TERMS VALUES('T000000201', '수익증권상품기준년월', '수익증권_상품_기준_년월');
+INSERT INTO TMP_STD_TERMS VALUES('T000000202', '수익증권상품대표이사명', '수익증권_상품_대표이사명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000203', '수익증권상품보증기관명', '수익증권_상품_보증_기관명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000204', '수익증권상품운용사명', '수익증권_상품_운용사명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000205', '수익증권상품운용사펀드명', '수익증권_상품_운용사_펀드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000206', '수익증권상품적용환율단위코드', '수익증권_상품_적용환율_단위_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000207', '수익증권상품전송구분코드', '수익증권_상품_전송_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000208', '수익증권상품전환펀드코드', '수익증권_상품_전환_펀드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000209', '수익증권상품종목코드', '수익증권_상품_종목_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000210', '수익증권상품채권시가평가종목구분코드', '수익증권_상품_채권_시가_평가_종목_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000211', '수익증권상품처리구분코드', '수익증권_상품_처리_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000212', '수익증권상품통화코드', '수익증권_상품_통화코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000213', '수익증권상품투자선호코드', '수익증권_상품_투자_선호_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000214', '수익증권상품펀드상태코드', '수익증권_상품_펀드_상태코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000215', '수익증권상품펀드설정구분코드', '수익증권_상품_펀드_설정_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000216', '수익증권상품펀드시리즈코드', '수익증권_상품_펀드_시리즈_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000217', '수익증권상품펀드유형코드', '수익증권_상품_펀드_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000218', '수익증권상품펀드코드', '수익증권_상품_펀드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000219', '수익증권상품펀드특성구분코드', '수익증권_상품_펀드_특성_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000220', '수익증권상품펀드특성코드', '수익증권_상품_펀드_특성_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000221', '신탁상품계리세목코드', '신탁상품_계리_세목_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000222', '신탁상품공통과목코드', '신탁상품_공통_과목코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000223', '신탁상품공통기준가격소득구분코드', '신탁상품_공통_기준_가격_소득_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000224', '신탁상품공통사무소구분코드', '신탁상품_공통_사무소_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000225', '신탁상품공통수수료기간구분코드', '신탁상품_공통_수수료_기간_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000226', '신탁상품공통수수료기간코드', '신탁상품_공통_수수료_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000227', '신탁상품공통수수료시작기간코드', '신탁상품_공통_수수료_시작_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000228', '신탁상품공통수수료시작기준적용코드', '신탁상품_공통_수수료_시작_기준_적용_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000229', '신탁상품등록횟수', '신탁상품_등록_횟수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000230', '수익증권상품위탁사명', '수익증권_상품_위탁사명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000231', '수익증권상품자산구분명', '수익증권_상품_자산_구분명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000232', '수익증권상품종목명', '수익증권_상품_종목명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000233', '수익증권상품펀드그룹명', '수익증권_상품_펀드_그룹명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000234', '수익증권상품펀드매니저명', '수익증권_상품_펀드_매니저명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000235', '수익증권상품원금보전여부', '수익증권_상품_원금_보전_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000236', '수익증권상품임의식개설여부', '수익증권_상품_임의식_개설_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000237', '계약상품연결PID', '계약_상품_연결_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000238', '파생상품상대방유형코드', '파생상품_상대방_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000239', '파생상품코드', '파생상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000240', '파생상품분류코드', '파생상품_분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000241', '신탁상품공통거래일자', '신탁상품_공통_거래_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000242', '신탁상품공통경과조치기준일자', '신탁상품_공통_경과_조치_기준_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000243', '신탁상품공통적용기준일자', '신탁상품_공통_적용_기준_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000244', '청약결산금융상품코드', '청약결산_금융_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000245', '청약공통상품코드', '청약공통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000246', '예금상품종류코드명', '예금_상품_종류코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000247', '신탁상품유형코드명', '신탁상품_유형코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000248', '수익증권상품입금가능여부', '수익증권_상품_입금가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000249', '수익증권상품적립식개설여부', '수익증권_상품_적립식_개설_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000250', '수익증권상품추가입금가능여부', '수익증권_상품_추가_입금가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000251', '수익증권상품출금가능여부', '수익증권_상품_출금가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000252', '수익증권상품특별중도해지수수료징수여부', '수익증권_상품_특별_중도_해지_수수료징수_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000253', '수익증권상품펀드폐쇄여부', '수익증권_상품_펀드_폐쇄_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000254', '신탁상품공통기준가격통보여부', '신탁상품_공통_기준_가격_통보_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000255', '신탁상품공통사용여부', '신탁상품_공통_사용여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000256', '신탁상품근로자주식여부', '신탁상품_근로자_주식_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000257', '신탁상품단기추가여부', '신탁상품_단기_추가_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000258', '신탁상품마감후여부', '신탁상품_마감후_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000259', '신탁상품분리과세여부', '신탁상품_분리과세_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000260', '수익증권상품배당기준일자', '수익증권_상품_배당_기준_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000261', '수익증권상품설립일자', '수익증권_상품_설립_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000262', '수익증권상품설정만기일자', '수익증권_상품_설정_만기_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000263', '수익증권상품시작일자', '수익증권_상품_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000264', '수익증권상품평가금액', '수익증권_상품_평가금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000265', '수익증권상품평가손익', '수익증권_상품_평가_손익');
+INSERT INTO TMP_STD_TERMS VALUES('T000000266', '수익증권상품평가이익', '수익증권_상품_평가이익');
+INSERT INTO TMP_STD_TERMS VALUES('T000000267', '수익증권상품해지가능기준가격', '수익증권_상품_해지_가능_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000268', '수익증권상품해지금액', '수익증권_상품_해지_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000269', '수익증권상품해지매매손익', '수익증권_상품_해지_매매_손익');
+INSERT INTO TMP_STD_TERMS VALUES('T000000270', '수익증권상품환매가능금액', '수익증권_상품_환매_가능_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000271', '수익증권상품환매금액', '수익증권_상품_환매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000272', '신탁상품해지좌수합계', '신탁상품_해지_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000273', '신탁상품해지주민세합계', '신탁상품_해지_주민세합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000274', '신탁상품해지환입이익합계', '신탁상품_해지_환입_이익합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000275', '청약상품평형구분코드', '청약_상품_평형_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000276', '유가증권상품분류코드', '유가증권_상품_분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000277', '수익증권상품전환수수료율', '수익증권_상품_전환_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000278', '신탁상품공통판매종료일자', '신탁상품_공통_판매_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000279', '신탁상품공통펀드판매시작일자', '신탁상품_공통_펀드_판매_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000280', '신탁상품공통펀드판매종료일자', '신탁상품_공통_펀드_판매_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000281', '신탁상품등록일자', '신탁상품_등록_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000282', '신탁상품변경일자', '신탁상품_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000283', '신탁상품판매불가일자', '신탁상품_판매_불가_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000284', '신탁상품판매시작일자', '신탁상품_판매_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000285', '신탁상품판매종료일자', '신탁상품_판매_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000286', '신탁상품펀드등록일자', '신탁상품_펀드_등록_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000287', '수익증권상품거래좌수', '수익증권_상품_거래_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000288', '수익증권상품결산주기신탁계산기간월수', '수익증권_상품_결산_주기_신탁_계산_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000289', '수익증권상품결제일수', '수익증권_상품_결제_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000290', '수익증권상품계좌수', '수익증권_상품_계좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000291', '수익증권상품기준가격산정단위좌수', '수익증권_상품_기준_가격_산정_단위_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000292', '수익증권상품기준가격적용일수', '수익증권_상품_기준_가격_적용_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000293', '수익증권상품매각좌수', '수익증권_상품_매각_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000294', '수익증권상품매입결제일수', '수익증권_상품_매입_결제_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000295', '수익증권상품매입낙약좌수', '수익증권_상품_매입_낙약_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000296', '수익증권상품매입신청좌수', '수익증권_상품_매입_신청_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000297', '수익증권상품미매각좌수', '수익증권_상품_미매각_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000298', '수익증권상품배정좌수', '수익증권_상품_배정_좌수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000299', '신탁상품지급건수합계', '신탁상품_지급_건수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000300', '신탁상품지급금액합계', '신탁상품_지급_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000301', '신탁상품지급농특세합계', '신탁상품_지급_농특세합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000302', '신탁상품지급등록건수합계', '신탁상품_지급_등록_건수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000303', '신탁상품지급등록금액합계', '신탁상품_지급_등록_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000304', '신탁상품지급등록좌수합계', '신탁상품_지급_등록_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000305', '신탁상품지급보수합계', '신탁상품_지급_보수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000306', '상품코드명', '상품_코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000307', '파생상품운용한도율', '파생상품_운용_한도율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000308', '신탁공통상품종류코드', '신탁공통_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000309', '수익증권상품결산구분코드', '수익증권_상품_결산_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000310', '수익증권상품과목코드', '수익증권_상품_과목코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000311', '수익증권상품낙약구분코드', '수익증권_상품_낙약_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000312', '수익증권상품대체펀드코드', '수익증권_상품_대체_펀드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000313', '수익증권상품설정구분코드', '수익증권_상품_설정_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000314', '수익증권상품소득구분코드', '수익증권_상품_소득_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000315', '수익증권상품수수료징수시기구분코드', '수익증권_상품_수수료징수_시기_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000316', '수익증권상품수탁은행코드', '수익증권_상품_수탁_은행_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000317', '수익증권상품신탁구분코드', '수익증권_상품_신탁_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000318', '수익증권상품영업일구분코드', '수익증권_상품_영업일_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000319', '수익증권상품운용사코드', '수익증권_상품_운용사_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000320', '신탁상품해지등록금액합계', '신탁상품_해지_등록_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000321', '신탁상품해지등록좌수합계', '신탁상품_해지_등록_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000322', '청약상품무주택세대주여부', '청약_상품_무주택_세대주_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000323', '청약상품미성년자연령제한여부', '청약_상품_미성년자_연령_제한_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000324', '청약상품사업실시여부', '청약_상품_사업_실시_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000325', '청약상품수도권여부', '청약_상품_수도권_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000326', '청약상품신청확인서발급대체여부', '청약_상품_신청_확인서_발급_대체_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000327', '청약상품투기과열지구여부', '청약_상품_투기_과열_지구_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000328', '청약상품노인제한연령', '청약_상품_노인_제한_연령');
+INSERT INTO TMP_STD_TERMS VALUES('T000000329', '청약상품미성년자제한연령', '청약_상품_미성년자_제한_연령');
+INSERT INTO TMP_STD_TERMS VALUES('T000000330', '청약상품제한연령', '청약_상품_제한_연령');
+INSERT INTO TMP_STD_TERMS VALUES('T000000331', '청약상품우편번호', '청약_상품_우편번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000332', '수익증권상품과세분배율', '수익증권_상품_과세_분배율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000333', '수익증권상품구성비율', '수익증권_상품_구성_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000334', '수익증권상품매입수익률', '수익증권_상품_매입_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000335', '수익증권상품목표수익률', '수익증권_상품_목표_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000336', '수익증권상품반영수익률', '수익증권_상품_반영_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000337', '수익증권상품분배율', '수익증권_상품_분배율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000338', '수익증권상품설정목표수익률', '수익증권_상품_설정_목표_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000339', '수익증권상품세전예상수익률', '수익증권_상품_세전_예상_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000340', '수익증권상품세후예상수익률', '수익증권_상품_세후_예상_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000341', '수익증권상품수탁사보수율', '수익증권_상품_수탁사_보수율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000342', '수익증권상품신탁보수배분율', '수익증권_상품_신탁보수_배분율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000343', '수익증권상품위탁자보수율', '수익증권_상품_위탁자_보수율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000344', '수익증권상품이익보존율', '수익증권_상품_이익_보존율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000345', '수익증권상품이종통화전환비율', '수익증권_상품_이종_통화_전환_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000346', '신탁상품지급이익합계', '신탁상품_지급_이익합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000347', '신탁상품지급좌수합계', '신탁상품_지급_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000348', '신탁상품지급주민세합계', '신탁상품_지급_주민세합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000349', '신탁상품공통주문외화기준가격', '신탁상품_공통_주문_외화_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000350', '신탁상품공통환매외화기준가격', '신탁상품_공통_환매_외화_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000351', '신탁상품수수료합계', '신탁상품_수수료합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000352', '신탁상품수익조정금액합계', '신탁상품_수익_조정_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000353', '신탁상품수탁금액', '신탁상품_수탁_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000354', '신탁상품수탁금액합계', '신탁상품_수탁_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000355', '신탁상품신규건수합계', '신탁상품_신규_건수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000356', '신탁상품신규금액합계', '신탁상품_신규_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000357', '신탁상품신규좌수합계', '신탁상품_신규_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000358', '신탁상품입금건수합계', '신탁상품_입금_건수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000359', '신탁상품입금금액합계', '신탁상품_입금_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000360', '신탁상품입금좌수합계', '신탁상품_입금_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000361', '신탁상품잔존계좌수합계', '신탁상품_잔존_계좌수_합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000362', '신탁상품잔존금액합계', '신탁상품_잔존_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000363', '신탁상품지급환입이익합계', '신탁상품_지급_환입_이익합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000364', '신탁상품최고입금금액', '신탁상품_최고_입금_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000365', '신탁상품최저수탁금액', '신탁상품_최저_수탁_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000366', '공제상품하한배수', '공제_상품_하한_배수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000367', '파생상품거래단위수량', '파생상품_거래_단위_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000368', '수익증권상품환매기준가격', '수익증권_상품_환매_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000369', '수익증권상품펀드명', '수익증권_상품_펀드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000370', '청약상품노인연령제한여부', '청약_상품_노인_연령_제한_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000371', '신탁상품공통판매시작일자', '신탁상품_공통_판매_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000372', '수익증권상품등록사무소코드', '수익증권_상품_등록_사무소코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000373', '수신상품사용여부', '수신_상품_사용여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000374', '수익증권상품금액소수점이하자리수', '수익증권_상품_금액_소수점_이하_자리수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000375', '수익증권상품좌수소수점이하자리수', '수익증권_상품_좌수_소수점_이하_자리수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000376', '수익증권상품환매낙약금액', '수익증권_상품_환매_낙약_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000377', '수익증권상품환매단위금액', '수익증권_상품_환매_단위_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000378', '수익증권상품환매신청최저금액', '수익증권_상품_환매_신청_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000379', '수익증권상품환매이후최저금액', '수익증권_상품_환매_이후_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000380', '수익증권상품환매한도금액', '수익증권_상품_환매_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000381', '신탁상품공통과세기준가격', '신탁상품_공통_과세_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000382', '신탁상품공통기준가격', '신탁상품_공통_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000383', '신탁상품공통매입외화기준가격', '신탁상품_공통_매입_외화_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000384', '신탁상품공통사무소한도금액', '신탁상품_공통_사무소_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000385', '신탁상품공통전환외화기준가격', '신탁상품_공통_전환_외화_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000386', 'JC하나로상품', 'JC하나로상품');
+INSERT INTO TMP_STD_TERMS VALUES('T000000387', '신탁상품최저신규금액', '신탁상품_최저_신규_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000388', '신탁상품최저입금금액', '신탁상품_최저_입금_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000389', '신탁상품최저출금금액', '신탁상품_최저_출금_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000390', '신탁상품펀드모집금액', '신탁상품_펀드_모집_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000391', '신탁상품펀드설정금액', '신탁상품_펀드_설정_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000392', '신탁상품펀드한도금액', '신탁상품_펀드_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000393', '신탁상품해지건수합계', '신탁상품_해지_건수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000394', '신탁상품해지금액합계', '신탁상품_해지_금액합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000395', '신탁상품해지기타세금합계', '신탁상품_해지_기타_세금합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000396', '신탁상품해지농특세합계', '신탁상품_해지_농특세합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000397', '신탁상품해지등록건수합계', '신탁상품_해지_등록_건수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000398', '신탁상품잔존좌수합계', '신탁상품_잔존_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000399', '신탁상품최저기간월수', '신탁상품_최저_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000400', '신탁상품최저기간일수', '신탁상품_최저_기간_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000401', '신탁상품해제횟수', '신탁상품_해제_횟수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000402', '청약상품납입횟수', '청약_상품_납입횟수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000403', '청약상품최대계약기간월수', '청약_상품_최대_계약_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000404', '청약상품최소계약기간월수', '청약_상품_최소_계약_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000405', '수익증권상품미매각관리시작시각', '수익증권_상품_미매각_관리_시작시각');
+INSERT INTO TMP_STD_TERMS VALUES('T000000406', '수익증권상품개인개설여부', '수익증권_상품_개인_개설_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000407', '수익증권상품거치식개설여부', '수익증권_상품_거치식_개설_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000408', '수익증권상품결산완료여부', '수익증권_상품_결산_완료_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000409', '수익증권상품결산좌수일치여부', '수익증권_상품_결산_좌수_일치_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000410', '수익증권상품단위형추가설정가능여부', '수익증권_상품_단위형_추가_설정_가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000411', '수익증권상품마감후여부', '수익증권_상품_마감후_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000412', '수익증권상품목표수익률달성여부', '수익증권_상품_목표_수익률_달성_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000413', '수익증권상품법인개설여부', '수익증권_상품_법인_개설_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000414', '수익증권상품분리과세가능여부', '수익증권_상품_분리과세_가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000415', '수익증권상품상장여부', '수익증권_상품_상장_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000416', '수익증권상품생계형가능여부', '수익증권_상품_생계형_가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000417', '수익증권상품선납허용여부', '수익증권_상품_선납_허용_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000418', '수익증권상품세금우대여부', '수익증권_상품_세금우대_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000419', '수익증권상품신규가능여부', '수익증권_상품_신규_가능_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000420', '수익증권상품외국인개설여부', '수익증권_상품_외국인_개설_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000421', '파생상품거래대상종목코드', '파생상품_거래_대상_종목_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000422', '파생상품거래유형구분코드', '파생상품_거래유형_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000423', '파생상품결제구분코드', '파생상품_결제_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000424', '파생상품매매구분코드', '파생상품_매매_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000425', '수익증권상품운용사이연판매수수료율', '수익증권_상품_운용사_이연_판매_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000426', '수익증권상품운용사전환수수료율', '수익증권_상품_운용사_전환_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000427', '수익증권상품운용사판매수수료율', '수익증권_상품_운용사_판매_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000428', '수익증권상품전환비율연산자일련번호', '수익증권_상품_전환_비율_연산자_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000429', '수익증권상품연락처전화지역번호', '수익증권_상품_연락처_전화지역번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000430', '수익증권상품운용사전화지역번호', '수익증권_상품_운용사_전화지역번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000431', '신탁자산운용파생상품금액', '신탁_자산_운용_파생상품_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000432', '파생상품금액', '파생상품_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000433', 'JC_하나로_상품', '');
+INSERT INTO TMP_STD_TERMS VALUES('T000000434', 'JC하나로_상품', '');
+INSERT INTO TMP_STD_TERMS VALUES('T000000435', '신탁상품공통영문명', '신탁상품_공통_영문명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000436', '신탁저축상품코드', '신탁_저축_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000437', '수신상품분류코드명', '수신_상품_분류코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000438', '공제상품유형코드약어명', '공제_상품_유형코드_약어명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000439', '유통상품대중분류코드', '유통_상품_대중분류_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000440', '유통상품대중소분류코드', '유통_상품_대중소분류_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000441', '신탁상품', '신탁상품');
+INSERT INTO TMP_STD_TERMS VALUES('T000000442', '공제상품유형코드', '공제_상품_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000443', '수신상품분류코드', '수신_상품_분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000444', '신탁상품공통펀드명', '신탁상품_공통_펀드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000445', '신탁상품펀드영문명', '신탁상품_펀드_영문명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000446', '신탁상품펀드종목명', '신탁상품_펀드_종목명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000447', '구매상품형식명', '구매_상품_형식명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000448', '구매상품계약여부', '구매_상품_계약_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000449', '판매상품종류코드', '판매_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000450', '수신상품펀드일련번호', '수신_상품_펀드_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000451', '수익증권상품결산일련번호', '수익증권_상품_결산_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000452', '수익증권상품펀드일련번호', '수익증권_상품_펀드_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000453', '신탁상품공통기준가격일련번호', '신탁상품_공통_기준_가격_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000454', '신탁상품공통당월수익률', '신탁상품_공통_당월_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000455', '당월신탁상품수익률', '당월_신탁상품_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000456', '신탁상품공통수수료일련번호', '신탁상품_공통_수수료_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000457', '신탁상품공통펀드일련번호', '신탁상품_공통_펀드_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000458', '신탁상품펀드일련번호', '신탁상품_펀드_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000459', '청약상품순위자격상세일련번호', '청약_상품_순위_자격_상세일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000460', '청약상품일련번호', '청약_상품_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000461', '수익증권상품등록일시', '수익증권_상품_등록_일시');
+INSERT INTO TMP_STD_TERMS VALUES('T000000462', '수신상품적용시작일자', '수신_상품_적용_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000463', '수신상품적용종료일자', '수신_상품_적용_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000464', '수신상품판매시작일자', '수신_상품_판매_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000465', '수익증권상품거래일자', '수익증권_상품_거래_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000466', '수익증권상품결산일자', '수익증권_상품_결산_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000467', '수익증권상품등록일자', '수익증권_상품_등록_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000468', '수익증권상품만기일자', '수익증권_상품_만기_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000469', '수익증권상품매입기준가격적용일자', '수익증권_상품_매입_기준_가격_적용_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000470', '상품형', '상품형');
+INSERT INTO TMP_STD_TERMS VALUES('T000000471', '상품크기코드', '상품_크기_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000472', '기타전자상품권반품건수', '기타전자상품권_반품_건수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000473', '유통상품분류약어명', '유통_상품_분류_약어명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000474', '5천원권상품권금액', '5천원권_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000475', '7만원권상품권수', '7만원권_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000476', '상품주문일수', '상품_주문_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000477', '조합수신상품등록비트', '조합_수신_상품_등록_비트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000478', '청약상품연결PID', '청약_상품_연결_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000479', '중앙회수신상품등록비트', '중앙회_수신_상품_등록_비트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000480', '계약이전전출상품명', '계약_이전_전출_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000481', '공병공상자유통상품코드', '공병_공상자_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000482', '파생상품', '파생상품');
+INSERT INTO TMP_STD_TERMS VALUES('T000000483', '파생_상품', '');
+INSERT INTO TMP_STD_TERMS VALUES('T000000484', '유통상품종류코드', '유통_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000485', '기획상품종류코드', '기획_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000486', '상품기본단위수량', '상품_기본_단위_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000487', '분류상품구분명', '분류_상품_구분명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000488', '외화여신상품코드', '외화_여신_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000489', '수익증권상품종류코드', '수익증권_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000490', '제휴상품명', '제휴_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000491', '제휴상품상세내용', '제휴_상품_상세_내용');
+INSERT INTO TMP_STD_TERMS VALUES('T000000492', '기쁨상품', '기쁨상품');
+INSERT INTO TMP_STD_TERMS VALUES('T000000493', '수익증권상품운용사전화일련번호', '수익증권_상품_운용사_전화일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000494', '신탁상품해지보수합계', '신탁상품_해지_보수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000495', '신탁상품해지소득세합계', '신탁상품_해지_소득세합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000496', '파생상품운용목적코드', '파생상품_운용_목적_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000497', '유통상품가격구간명', '유통_상품_가격_구간명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000498', '신탁상품공통수수료유형코드', '신탁상품_공통_수수료_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000499', '신탁상품공통수수료종료기간코드', '신탁상품_공통_수수료_종료_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000500', '신탁상품공통수수료종료기준적용코드', '신탁상품_공통_수수료_종료_기준_적용_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000501', '신탁상품공통수수료징수기준코드', '신탁상품_공통_수수료징수_기준코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000502', '신탁상품공통수수료징수시기코드', '신탁상품_공통_수수료징수_시기코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000503', '신탁상품공통위탁사코드', '신탁상품_공통_위탁사_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000504', '신탁상품공통펀드연결코드', '신탁상품_공통_펀드_연결코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000505', '신탁상품공통펀드코드', '신탁상품_공통_펀드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000506', '신탁상품과목코드', '신탁상품_과목코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000507', '신탁상품금리기간구분코드', '신탁상품_금리_기간_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000508', '신탁상품금리변경코드', '신탁상품_금리_변경_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000509', '신탁상품금리코드', '신탁상품_금리코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000510', '신탁상품기간코드', '신탁상품_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000511', '신탁상품보수기간코드', '신탁상품_보수_기간코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000512', '신탁상품종별코드', '신탁상품_종별코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000513', '신탁상품펀드구분코드', '신탁상품_펀드_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000514', '상품관계PID', '상품_관계_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000515', '상품속성PID', '상품_속성_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000516', '상품적용금리PID', '상품_적용_금리_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000517', '수신상품과목코드', '수신_상품_과목코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000518', '수신상품규정상세코드', '수신_상품_규정_상세코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000519', '수신상품규정정의코드', '수신_상품_규정_정의_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000520', '수신상품위탁사코드', '수신_상품_위탁사_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000521', '수신상품종별코드', '수신_상품_종별코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000522', '신탁공통슈퍼프리미엄상품여부', '신탁공통_슈퍼프리미엄_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000523', '수익증권상품전일설정좌수순자산총액적수잔고', '수익증권_상품_전일_설정_좌수_순자산_총액_적수_잔고');
+INSERT INTO TMP_STD_TERMS VALUES('T000000524', '수익증권상품전일시가반영장부금액', '수익증권_상품_전일_시가_반영_장부_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000525', '수익증권상품전일장부금액', '수익증권_상품_전일_장부_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000526', '전일수익증권상품매각좌수합계', '전일_수익증권_상품_매각_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000527', '수익증권상품전환단위금액', '수익증권_상품_전환_단위_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000528', '수익증권상품전환신청최저금액', '수익증권_상품_전환_신청_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000529', '수익증권상품전환이전최저금액', '수익증권_상품_전환_이전_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000530', '수익증권상품정산매각금액', '수익증권_상품_정산_매각_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000531', '수익증권상품매각이익분배금액', '수익증권_상품_매각_이익_분배_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000532', '수익증권상품매각좌수합계', '수익증권_상품_매각_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000533', '수익증권상품매입기준가격', '수익증권_상품_매입_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000534', '수익증권상품매입처리금액', '수익증권_상품_매입_처리_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000535', '수익증권상품모집신청가능금액', '수익증권_상품_모집_신청_가능_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000536', '수익증권상품모집신청금액', '수익증권_상품_모집_신청_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000537', '수익증권상품모집한도금액', '수익증권_상품_모집_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000538', '수익증권상품미매각이익분배금액', '수익증권_상품_미매각_이익_분배_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000539', '수익증권상품미매각좌수순자산총액적수', '수익증권_상품_미매각_좌수_순자산_총액_적수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000540', '수익증권상품미매각좌수적수', '수익증권_상품_미매각_좌수_적수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000541', '수익증권상품미매각좌수합계', '수익증권_상품_미매각_좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000542', '수익증권상품미수판매보수', '수익증권_상품_미수_판매_보수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000543', '수익증권상품상환금액', '수익증권_상품_상환_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000544', '수익증권상품설정금액', '수익증권_상품_설정_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000545', '수익증권상품설정좌수순자산총액적수', '수익증권_상품_설정_좌수_순자산_총액_적수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000546', '수익증권상품설정좌수순자산총액적수잔고', '수익증권_상품_설정_좌수_순자산_총액_적수_잔고');
+INSERT INTO TMP_STD_TERMS VALUES('T000000547', '수익증권상품설정좌수적수', '수익증권_상품_설정_좌수_적수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000548', '수익증권상품설정증감금액', '수익증권_상품_설정_증감_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000549', '신탁추가형상품종류코드', '신탁_추가형_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000550', '슈퍼프리미엄상품여부', '슈퍼프리미엄_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000551', '상품형명', '상품형명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000552', '수익증권상품최고약관주식편입비율', '수익증권_상품_최고_약관_주식_편입_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000553', '수익증권상품최고채권편입비율', '수익증권_상품_최고_채권_편입_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000554', '수익증권상품최소채권편입비율', '수익증권_상품_최소_채권_편입_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000555', '수익증권상품최저약관주식편입비율', '수익증권_상품_최저_약관_주식_편입_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000556', '수익증권상품판매사보수율', '수익증권_상품_판매사_보수율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000557', '수익증권상품표면금리', '수익증권_상품_표면금리');
+INSERT INTO TMP_STD_TERMS VALUES('T000000558', '신탁상품공통1개월수익률', '신탁상품_공통_1개월_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000559', '신탁상품공통1주일수익률', '신탁상품_공통_1주일_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000560', '신탁상품공통3개월수익률', '신탁상품_공통_3개월_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000561', '신탁상품공통6개월수익률', '신탁상품_공통_6개월_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000562', '신탁상품공통9개월수익률', '신탁상품_공통_9개월_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000563', '신탁상품공통수수료율', '신탁상품_공통_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000564', '신탁상품공통연간수익률', '신탁상품_공통_연간_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000565', '신탁상품공통전월수익률', '신탁상품_공통_전월_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000566', '신탁상품공통정률환매수수료율', '신탁상품_공통_정률_환매_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000567', '신탁상품공통정액환매수수료율', '신탁상품_공통_정액_환매_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000568', '신탁상품공통총수익률', '신탁상품_공통_총_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000569', '신탁상품최고기간월수', '신탁상품_최고_기간_월수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000570', '수익증권상품최고순자산한도금액', '수익증권_상품_최고_순자산_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000571', '수익증권상품최저순자산한도금액', '수익증권_상품_최저_순자산_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000572', '수익증권상품최저기본전환수수료', '수익증권_상품_최저_기본_전환_수수료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000573', '수익증권상품최초전환최저금액', '수익증권_상품_최초_전환_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000574', '수익증권상품추가설정금액', '수익증권_상품_추가_설정_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000575', '수익증권상품추가전환최저금액', '수익증권_상품_추가_전환_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000576', '수익증권상품판매보수', '수익증권_상품_판매_보수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000577', '수익증권상품판매수수료면제기준금액', '수익증권_상품_판매_수수료면제_기준_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000578', '수익증권상품평가손실', '수익증권_상품_평가손실');
+INSERT INTO TMP_STD_TERMS VALUES('T000000579', '세금우대상품코드명', '세금우대_상품_코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000580', '공제상품별물건구분코드명', '공제_상품별_물건_구분코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000581', '수익증권상품정산환매금액', '수익증권_상품_정산_환매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000582', '신탁상품해지이익합계', '신탁상품_해지_이익합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000583', '신탁상품최고기간일수', '신탁상품_최고_기간_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000584', '인터넷상품선정구분코드', '인터넷_상품_선정_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000585', '수익증권상품거래금액', '수익증권_상품_거래금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000586', '수익증권상품결산과세기준가격', '수익증권_상품_결산_과세_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000587', '수익증권상품결산기준가격', '수익증권_상품_결산_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000588', '수익증권상품대체과세기준가격', '수익증권_상품_대체_과세_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000589', '수익증권상품대체기준가격', '수익증권_상품_대체_기준_가격');
+INSERT INTO TMP_STD_TERMS VALUES('T000000590', '수익증권상품매각금액', '수익증권_상품_매각_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000591', '수익증권상품매각매매손익', '수익증권_상품_매각_매매_손익');
+INSERT INTO TMP_STD_TERMS VALUES('T000000592', '공제상품명', '공제_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000593', '중앙회여신상품분류코드', '중앙회_여신_상품_분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000594', '섭외상품일련번호', '섭외_상품_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000595', '섭외상품명', '섭외_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000596', '신탁상품공통환입수수료율', '신탁상품_공통_환입_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000597', '신탁상품금리', '신탁상품_금리');
+INSERT INTO TMP_STD_TERMS VALUES('T000000598', '신탁상품보수율', '신탁상품_보수율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000599', '신탁상품수익률', '신탁상품_수익률');
+INSERT INTO TMP_STD_TERMS VALUES('T000000600', '신탁상품펀드보수율', '신탁상품_펀드_보수율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000601', '신탁상품펀드주식비율', '신탁상품_펀드_주식_비율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000602', '청약상품금리', '청약_상품_금리');
+INSERT INTO TMP_STD_TERMS VALUES('T000000603', '수신공통상품코드', '수신공통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000604', '계란집하장상품생산번호', '계란집하장_상품_생산_번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000605', '수익증권상품신규가능시작일자', '수익증권_상품_신규_가능_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000606', '수익증권상품신규가능종료일자', '수익증권_상품_신규_가능_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000607', '수익증권상품신청일자', '수익증권_상품_신청_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000608', '공제상품별물건구분코드', '공제_상품별_물건_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000609', '공제상품중분류코드', '공제_상품_중분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000610', '공제상품중분류코드명', '공제_상품_중분류코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000611', '수익증권상품입력일자', '수익증권_상품_입력일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000612', '수익증권상품재투자일자', '수익증권_상품_재투자_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000613', '수익증권상품종료일자', '수익증권_상품_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000614', '수익증권상품차기결산예정일자', '수익증권_상품_차기_결산_예정_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000615', '수익증권상품차기보수수령기준일자', '수익증권_상품_차기_보수_수령_기준_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000616', '수익증권상품최종결산일자', '수익증권_상품_최종_결산_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000617', '수익증권상품최초설정일자', '수익증권_상품_최초_설정_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000618', '수익증권상품판매시작일자', '수익증권_상품_판매_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000619', '수익증권상품판매종료일자', '수익증권_상품_판매_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000620', '수익증권상품편입일자', '수익증권_상품_편입_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000621', '신탁상품펀드만기일자', '신탁상품_펀드_만기_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000622', '청약상품금리변경일자', '청약_상품_금리_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000623', '청약상품변경일자', '청약_상품_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000624', '청약상품사업실시일자', '청약_상품_사업_실시_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000625', '청약상품세금우대규정적용일자', '청약_상품_세금우대_규정_적용_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000626', '수익증권상품연락처전화국번호', '수익증권_상품_연락처_전화국번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000627', '수익증권상품운용사전화국번호', '수익증권_상품_운용사_전화국번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000628', '수익증권상품연락처전화일련번호', '수익증권_상품_연락처_전화일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000629', '상품권구매금액', '상품권_구매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000630', '전자상품권구매금액', '전자상품권_구매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000631', '상품원장전표일련번호', '상품_원장_전표_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000632', '흑자상품매출금액누계', '흑자_상품_매출금액누계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000633', '세금우대상품코드', '세금우대_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000634', '적자상품매출금액누계', '적자_상품_매출금액누계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000635', '상품', '상품');
+INSERT INTO TMP_STD_TERMS VALUES('T000000636', '상품권', '상품권');
+INSERT INTO TMP_STD_TERMS VALUES('T000000637', '상품명', '상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000638', '상품별', '상품별');
+INSERT INTO TMP_STD_TERMS VALUES('T000000639', '사은상품', '');
+INSERT INTO TMP_STD_TERMS VALUES('T000000640', '전자상품권', '전자상품권');
+INSERT INTO TMP_STD_TERMS VALUES('T000000641', '상품권발행구분코드', '상품권_발행_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000642', '캠페인상품서비스구분코드', '캠페인_상품_서비스_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000643', '공제상품형구분명', '공제_상품형_구분명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000644', '공제상품유형코드명', '공제_상품_유형코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000645', '공제상품코드', '공제_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000646', '신규등록상품수', '신규_등록_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000647', '신상품', '신상품');
+INSERT INTO TMP_STD_TERMS VALUES('T000000648', '상품권매출수수료', '상품권_매출_수수료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000649', '제휴상품코드', '제휴_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000650', '포인트상품여부', '포인트_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000651', '생계형상품보유여부', '생계형_상품_보유_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000652', '마케팅상품대분류명', '마케팅_상품_대분류명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000653', '마케팅상품중분류코드', '마케팅_상품_중분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000654', '마케팅상품중분류명', '마케팅_상품_중분류명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000655', '유통상품명', '유통_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000656', '재고관리상품여부', '재고_관리_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000657', '전자상품권대체금액', '전자상품권_대체_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000658', '전자상품권매출금액', '전자상품권_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000659', '전자상품권일련번호', '전자상품권_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000660', '전자상품권환급금', '전자상품권_환급금');
+INSERT INTO TMP_STD_TERMS VALUES('T000000661', '상품관리자개인번호', '상품_관리자_개인번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000662', '상품권대체금액', '상품권_대체_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000663', '상품권매출금액', '상품권_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000664', '상품권수납중계점명', '상품권_수납_중계점명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000665', '상품권수수료', '상품권_수수료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000666', '상품권액면금액', '상품권_액면금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000667', '상품권일련번호', '상품권_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000668', '상품규격명', '상품_규격명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000669', '상품수', '상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000670', '구매상품코드', '구매_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000671', '농산물전자상품권', '농산물전자상품권');
+INSERT INTO TMP_STD_TERMS VALUES('T000000672', '대체구매상품코드', '대체_구매_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000673', '상품권금액', '상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000674', '유통상품가격명', '유통_상품_가격명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000675', '유통상품가격분류명', '유통_상품_가격_분류명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000676', '유통상품가격분류코드', '유통_상품_가격_분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000677', '유통상품가격코드', '유통_상품_가격_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000678', '유통상품분류코드', '유통_상품_분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000679', '유통상품원장코드', '유통_상품_원장_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000680', '행사상품여부', '행사_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000681', '원대상유통상품코드', '원_대상_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000682', '재고관리유통상품코드', '재고_관리_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000683', '할인유통상품코드', '할인_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000684', '마케팅상품코드', '마케팅_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000685', '마케팅상품담당사무소코드', '마케팅_상품_담당_사무소코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000686', '마케팅상품명', '마케팅_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000687', '마케팅상품대분류코드', '마케팅_상품_대분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000688', '유통상품중원장코드', '유통_상품_중원장_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000689', '유통상품권번호', '유통_상품권_번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000690', '상품도착일자', '상품_도착_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000691', '마케팅상품설명제목명', '마케팅_상품_설명_제목명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000692', '유통상품원장그룹코드', '유통_상품_원장_그룹_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000693', '유통상품대분류코드', '유통_상품_대분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000694', '유통상품중분류코드', '유통_상품_중분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000695', '유통상품소분류코드', '유통_상품_소분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000696', '유통상품세분류코드', '유통_상품_세분류_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000697', '유통상품대원장코드', '유통_상품_대원장_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000698', '상품진열위치번호', '상품_진열_위치_번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000699', '구매상품명', '구매_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000700', '행사상품수', '행사_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000701', '전표상품권결제금액', '전표_상품권_결제_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000702', '전표상품권결제현금환불금액', '전표_상품권_결제_현금_환불_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000703', '행사상품구매금액', '행사_상품_구매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000704', '구매상품수', '구매_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000705', '수탁상품매출금액', '수탁_상품_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000706', '수탁상품수수료', '수탁_상품_수수료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000707', '상품별수리비용합계', '상품별_수리_비용합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000708', '덤상품', '덤상품');
+INSERT INTO TMP_STD_TERMS VALUES('T000000709', '총상품대금', '총_상품_대금');
+INSERT INTO TMP_STD_TERMS VALUES('T000000710', '상품권수납중계환코드', '상품권_수납_중계_환코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000711', '상품권중계유통사업장코드', '상품권_중계_유통_사업장코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000712', '상품영수증수', '상품_영수증_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000713', '예약구매상품수', '예약_구매_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000714', '기타상품권매출금액', '기타_상품권_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000715', '농산물전자상품권환불금액', '농산물전자상품권_환불_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000716', '유통상품약어명', '유통_상품_약어명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000717', '공병유통상품코드', '공병_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000718', '공상자유통상품코드', '공상자_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000719', '기본단위유통상품코드', '기본_단위_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000720', '변경후유통상품코드', '변경후_유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000721', '공제상품상한배수', '공제_상품_상한_배수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000722', '상품적용금리', '상품_적용_금리');
+INSERT INTO TMP_STD_TERMS VALUES('T000000723', '기타전자상품권', '기타전자상품권');
+INSERT INTO TMP_STD_TERMS VALUES('T000000724', '재고상품기준판매단가', '재고_상품_기준_판매_단가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000725', '상품매출원가', '상품_매출_원가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000726', '7만원권상품권금액', '7만원권_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000727', 'PB상품여부', 'PB_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000728', '상품별실제입금금액', '상품별_실제입금_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000729', '공동상품여부', '공동_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000730', '상품계정구분코드', '상품_계정_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000731', '종이박스상품여부', '종이_박스_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000732', '축산상품외상매출잔액', '축산_상품_외상매출_잔액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000733', '상품한도잔액', '상품_한도_잔액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000734', '신상품입고금액', '신상품_입고_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000735', '상품내용', '상품_내용');
+INSERT INTO TMP_STD_TERMS VALUES('T000000736', '일별상품가입고금액', '일별_상품_가입고_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000737', '전자상품권수수료율', '전자상품권_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000738', '원전자상품권승인번호', '원_전자상품권_승인번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000739', '추천상품분류명', '추천_상품_분류명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000740', '추천상품관리항목명', '추천_상품_관리_항목명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000741', '기타전자상품권환불전표입금매수', '기타전자상품권_환불_전표_입금_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000742', '해지상품명', '해지_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000743', '상품매출금액', '상품_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000744', '운영상품수', '운영_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000745', '유통상품코드', '유통_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000746', '농산물상품권번호', '농산물_상품권_번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000747', '전자상품권승인번호', '전자상품권_승인번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000748', '신상품출고수량', '신상품_출고_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000749', '5만원권상품권수', '5만원권_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000750', '상품권할인율', '상품권_할인율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000751', '기타전자상품권매출전표입금매수', '기타전자상품권_매출전표_입금_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000752', '상품발주변경일자', '상품_발주_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000753', '상품박스높이', '상품_박스_높이');
+INSERT INTO TMP_STD_TERMS VALUES('T000000754', '종속상품여부', '종속_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000755', '발주금지상품수', '발주_금지_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000756', '이관상품매출금액', '이관_상품_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000757', '덤상품전용상품여부', '덤상품_전용_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000758', '적자상품매출누적금액', '적자_상품_매출_누적금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000759', '상품일련번호', '상품_일련번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000760', '공제사고상품관계자코드', '공제사고_상품_관계자_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000761', '공제상품상세속성코드', '공제_상품_상세_속성_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000762', '공제상품속성코드', '공제_상품_속성_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000763', '총상품권금액', '총_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000764', '상품실사여부', '상품_실사_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000765', '재고조사용취급상품매입단가', '재고_조사용_취급_상품_매입_단가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000766', 'BIN상품명', 'BIN_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000767', '증빙서류상품코드명', '증빙서류_상품_코드명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000768', 'PB상품공급수량', 'PB_상품_공급_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000769', '재고상품세부명', '재고_상품_세부명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000770', '덤상품출고확정수량', '덤상품_출고_확정_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000771', '신상품발주금액', '신상품_발주_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000772', '신상품출고종이박스수량', '신상품_출고_종이_박스_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000773', '이전덤상품재고수량', '이전B_덤상품_재고_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000774', '기타전자상품권환불전표차이매수', '기타전자상품권_환불_전표_차이_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000775', '마케팅상품소분류코드', '마케팅_상품_소분류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000776', '상품별고유정보내용', '상품별_고유_정보_내용');
+INSERT INTO TMP_STD_TERMS VALUES('T000000777', '상품권한도반영금액', '상품권_한도_반영_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000778', '총상품권수', '총_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000779', '신상품여부', '신상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000780', '삭제상품수', '삭제_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000781', '마케팅상품소분류명', '마케팅_상품_소분류명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000782', '마케팅상품설명번호', '마케팅_상품_설명_번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000783', '마케팅상품설명', '마케팅_상품_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000784', '마케팅상품그룹코드', '마케팅_상품_그룹_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000785', '마케팅상품분류레벨코드', '마케팅_상품_분류_레벨_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000786', '마케팅상품그룹명', '마케팅_상품_그룹명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000787', '추천상품담당사무소코드', '추천_상품_담당_사무소코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000788', '이전상품명', '이전B_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000789', '상품도착유통사업장코드', '상품_도착_유통_사업장코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000790', '상품저장품구분코드', '상품_저장품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000791', '계리상품구분코드', '계리_상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000792', '공제상품금리코드', '공제_상품_금리코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000793', '상품유형소계코드', '상품_유형_소계_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000794', '과실상품계약단가', '과실_상품_계약_단가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000795', '이후덤상품재고수량', '이후_덤상품_재고_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000796', '상품최소가입금액', '상품_최소_가입_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000797', '상품구분코드', '상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000798', '상품원가', '상품_원가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000799', '채소상품계약단가', '채소_상품_계약_단가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000800', '덤상품입고변경일자', '덤상품_입고_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000801', '유통물류덤상품배송수량', '유통_물류_덤상품_배송_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000802', '상품판매가', '상품_판매가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000803', '공구단대상상품여부', '공구단_대상_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000804', '흑자상품매출누적금액', '흑자_상품_매출_누적금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000805', '상품설명', '상품_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000806', '신상품기준일수', '신상품_기준_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000807', '특별판매상품수', '특별판매_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000808', '기타전자상품권반품매출전표차이매수', '기타전자상품권_반품_매출전표_차이_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000809', '마트상품매출금액', '마트_상품_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000810', '상품약정금액', '상품_약정_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000811', '상품관리담당자개인번호', '상품_관리_담당자_개인번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000812', '매출기타상품권금액', '매출_기타_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000813', '농산물전자상품권반품건수', '농산물전자상품권_반품_건수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000814', '덤상품출고산정수량', '덤상품_출고_산정_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000815', '명절상품여부', '명절_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000816', '5천원권상품권수', '5천원권_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000817', '대표상품명', '대표_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000818', '신상품반품종이박스수량', '신상품_반품_종이_박스_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000819', '덤상품박스입수', '덤상품_박스_입수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000820', '일별상품가입고수정금액', '일별_상품_가입고_수정금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000821', '덤상품정상금액', '덤상품_정상_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000822', '3만원권상품권수', '3만원권_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000823', '기타전자상품권매출금액', '기타전자상품권_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000824', '유통덤상품정상수량', '유통_덤상품_정상_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000825', '대상상품개수', '대상_상품_개수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000826', '일상품출고금액', '일_상품_출고_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000827', '상품납입최대공제료', '상품_납입_최대_공제료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000828', '농산물전자상품권반품매출전표차이매수', '농산물전자상품권_반품_매출전표_차이_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000829', '예금상품종류코드', '예금_상품_종류코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000830', '1만원권상품권수', '1만원권_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000831', '상품가격등록일자', '상품_가격_등록_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000832', '공구단전용상품여부', '공구단_전용_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000833', '이전덤상품출고수량', '이전_덤상품_출고_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000834', '유통덤상품배송수량', '유통_덤상품_배송_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000835', '기타전자상품권환불금액', '기타전자상품권_환불_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000836', '신상품수주금액', '신상품_수주_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000837', '덤상품출고변경일자', '덤상품_출고_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000838', '월상품출고금액', '월_상품_출고_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000839', '상품권수수료율', '상품권_수수료율');
+INSERT INTO TMP_STD_TERMS VALUES('T000000840', '상품발주등록일자', '상품_발주_등록_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000841', '신상품입고종이박스수량', '신상품_입고_종이_박스_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000842', '상품최대가입금액', '상품_최대_가입_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000843', '상품권포인트', '상품권_포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000844', '기타상품권금액', '기타_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000845', '지급시상품권포인트', '지급시_상품권_포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000846', '1십만원권상품권수', '1십만원권_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000847', '원가조정전상품권금액', '원가_조정전_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000848', '신상품수', '신상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000849', '적자상품매출금액', '적자_상품_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000850', '유통센터상품수', '유통센터_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000851', 'POS기타상품권매출금액', 'POS_기타_상품권_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000852', '예금상품최저예치한도금액', '예금_상품_최저_예치_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000853', '상품권액면가', '상품권_액면가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000854', '유통상품권결제수량', '유통_상품권_결제_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000855', '상품한도초과금액', '상품_한도초과_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000856', '여신상품대지급코드', '여신_상품_대지급_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000857', '상품가격변경일자', '상품_가격_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000858', '농산물전자상품권매출건수', '농산물전자상품권_매출_건수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000859', '신상품출고금액', '신상품_출고_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000860', '상품권결제현금환불금액', '상품권_결제_현금_환불_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000861', '이후덤상품출고수량', '이후_덤상품_출고_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000862', '내국신용장상품수량', '내국신용장_상품_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000863', '상품변경일자', '상품_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000864', '상품약정한도금액', '상품_약정_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000865', '상품수정신청항목코드', '상품_수정_신청_항목_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000866', '상품권수납중계사무소명', '상품권_수납_중계_사무소명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000867', '상품매출누적금액', '상품_매출_누적금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000868', '기타전자상품권매출건수', '기타전자상품권_매출_건수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000869', '체결상품명', '체결_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000870', '상품권영수증수', '상품권_영수증_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000871', '하나로마트분사취급상품여부', '하나로마트분사_취급_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000872', '상품권할인금액', '상품권_할인_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000873', '농산물전자상품권매출전표차이매수', '농산물전자상품권_매출전표_차이_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000874', '상품적요명', '상품_적요명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000875', '면세상품계정가액', '면세_상품_계정_가액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000876', '신상품반품금액', '신상품_반품_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000877', '365예금상품전환일자', '365예금_상품_전환_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000878', '농산물전자상품권매출전표입금매수', '농산물전자상품권_매출전표_입금_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000879', '신상품반품수량', '신상품_반품_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000880', '상품납입최소공제료', '상품_납입_최소_공제료');
+INSERT INTO TMP_STD_TERMS VALUES('T000000881', '기타상품권수', '기타_상품권_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000882', '상품권이용금액', '상품권_이용_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000883', '덤상품회송금액', '덤상품_회송_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000884', '재고상품명', '재고_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000885', '상품유효기한일자', '상품_유효_기한일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000886', '신상품발주수량', '신상품_발주_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000887', '현금체결상품명', '현금_체결_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000888', '전자상품권금액', '전자상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000889', '재고상품수', '재고_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000890', '농산물전자상품권환불전표입금매수', '농산물전자상품권_환불_전표_입금_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000891', '상품권승인누적금액', '상품권_승인_누적금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000892', '유통덤상품오류피킹수량', '유통_덤상품_오류피킹_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000893', '상품유형코드', '상품_유형코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000894', '캠페인상품그룹관리번호', '캠페인_상품_그룹_관리번호');
+INSERT INTO TMP_STD_TERMS VALUES('T000000895', '상품정보등록횟수', '상품_정보_등록_횟수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000896', '신상품수주종이박스수량', '신상품_수주_종이_박스_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000897', '발주상품수량', '발주_상품_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000898', '중앙회상품코드', '중앙회_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000899', '지급시상품권마일리지누적포인트', '지급시_상품권_마일리지_누적포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000900', '중앙회공제상품여부', '중앙회_공제_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000901', '축산상품약정한도금액', '축산_상품_약정_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000902', '예약구매상품변경구분코드', '예약_구매_상품_변경_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000903', '상품금액', '상품_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000904', '기타전자상품권매출전표차이매수', '기타전자상품권_매출전표_차이_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000905', '신상품발주종이박스수량', '신상품_발주_종이_박스_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000906', '농산물전자상품권반품전표입금매수', '농산물전자상품권_반품_전표_입금_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000907', '유통센터상품권수납건수', '유통센터_상품권_수납_건수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000908', '취급상품수', '취급_상품_수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000909', '덤상품오류피킹금액', '덤상품_오류피킹_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000910', '덤상품기준변경일자', '덤상품_기준_변경_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000911', '흑자상품매출금액', '흑자_상품_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000912', 'PB상품공급금액', 'PB_상품_공급_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000913', '상품권결제금액', '상품권_결제_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000914', '상품주문수주일수', '상품_주문_수주_일수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000915', '상품등록일자', '상품_등록_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000916', '신탁상품명', '신탁_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000917', '마일리지상품권포인트', '마일리지_상품권_포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000918', '계약상품연결코드', '계약_상품_연결코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000919', '분류상품구분코드', '분류_상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000920', '상품최고가입금액', '상품_최고_가입_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000921', '청약상품금액상세PID', '청약_상품_금액_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000922', '청약상품기간상세PID', '청약_상품_기간_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000923', '청약상품서류상세PID', '청약_상품_서류_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000924', '청약상품세금우대상세PID', '청약_상품_세금우대_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000925', '청약상품순위자격상세PID', '청약_상품_순위_자격_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000926', '청약상품주택상세PID', '청약_상품_주택_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000927', '청약상품지역내역PID', '청약_상품_지역_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000928', '신탁상품잔존계좌수합계', '신탁상품_잔존_계좌수합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000929', '수신상품규정상세코드PID', '수신_상품_규정_상세코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000930', '수신상품규정상세PID', '수신_상품_규정_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000931', '수신상품규정정의코드PID', '수신_상품_규정_정의_코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000932', '수신상품상세PID', '수신_상품_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000933', '수익증권상품결산내역PID', '수익증권_상품_결산_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000934', '수익증권상품결제내역PID', '수익증권_상품_결제_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000935', '수익증권상품속성PID', '수익증권_상품_속성_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000936', '수익증권상품운용사상세PID', '수익증권_상품_운용사_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000937', '수익증권상품펀드별좌수내역PID', '수익증권_상품_펀드별_좌수_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000938', '수익증권상품펀드전환매핑내역PID', '수익증권_상품_펀드_전환_매핑_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000939', '수익증권상품펀드편입종목내역PID', '수익증권_상품_펀드_편입_종목_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000940', '수익증권상품해외뮤추얼낙약내역PID', '수익증권_상품_해외_뮤추얼_낙약_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000941', '신탁상품공통지점별한도내역PID', '신탁상품_공통_지점별_한도_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000942', '신탁상품공통펀드기준가격내역PID', '신탁상품_공통_펀드_기준_가격_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000943', '수익증권상품수익증권가입단위금액', '수익증권_상품_수익증권_가입_단위_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000944', '수익증권상품임의식신규최저금액', '수익증권_상품_임의식_신규_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000945', '수익증권상품임의식추가매입최저금액', '수익증권_상품_임의식_추가_매입_최저_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000946', '수익증권상품최고가입한도금액', '수익증권_상품_최고_가입_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000947', '수익증권상품최저가입한도금액', '수익증권_상품_최저_가입_한도_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000948', '신탁상품공통전일월중기준가격합계', '신탁상품_공통_전일_월중_기준_가격합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000949', '신탁상품지급소득세합계', '신탁상품_지급_소득세합계');
+INSERT INTO TMP_STD_TERMS VALUES('T000000950', '신탁상품공통상세설명', '신탁상품_공통_상세_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000951', '이전덤상품재고수량', '이전_덤상품_재고_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000952', 'JC_하나로_상품', '');
+INSERT INTO TMP_STD_TERMS VALUES('T000000953', 'JC하나로_상품', '');
+INSERT INTO TMP_STD_TERMS VALUES('T000000954', '수익증권상품이전보수수령기준일자', '수익증권_상품_이전_보수_수령_기준_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000955', '파생_상품', '');
+INSERT INTO TMP_STD_TERMS VALUES('T000000956', '신탁자산파생상품운용금액', '신탁_자산_파생상품_운용_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000957', '구축협상품구분코드', '구축협_상품_구분코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000958', '신탁상품공통펀드수수료상세PID', '신탁상품_공통_펀드_수수료_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000959', '신탁상품공통펀드연결PID', '신탁상품_공통_펀드_연결_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000960', '신탁상품공통펀드좌수관리내역PID', '신탁상품_공통_펀드_좌수_관리_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000961', '신탁상품규정상세코드PID', '신탁상품_규정_상세코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000962', '신탁상품규정상세PID', '신탁상품_규정_상세_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000963', '신탁상품규정정의코드PID', '신탁상품_규정_정의_코드_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000964', '신탁상품금리내역PID', '신탁상품_금리_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000965', '신탁상품기준가격상품속성PID', '신탁상품_기준_가격_상품_속성_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000966', '신탁상품보수율내역PID', '신탁상품_보수율_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000967', '신탁상품수익률내역PID', '신탁상품_수익률_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000968', '신탁상품펀드별좌수내역PID', '신탁상품_펀드별_좌수_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000969', '청약상품구비서류내역PID', '청약_상품_구비_서류_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000970', '신탁상품공통적용시작일자', '신탁상품_공통_적용_시작_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000971', '신탁상품공통적용종료일자', '신탁상품_공통_적용_종료_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000972', '신탁상품공통코드설명', '신탁상품_공통_코드_설명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000973', '수신상품명', '수신_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000974', '중앙회신탁상품등록비트', '중앙회_신탁상품_등록_비트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000975', '이전상품명', '이전_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000976', '청약상품금리내역PID', '청약_상품_금리_내역_PID');
+INSERT INTO TMP_STD_TERMS VALUES('T000000977', '유통상품권구매금액', '유통_상품권_구매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000978', '유통행사상품구매금액', '유통_행사_상품_구매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000979', '전자상품권환불금액', '전자상품권_환불_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000980', '유통상품행사포인트', '유통_상품_행사_포인트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000981', '상품가격대명', '상품_가격대명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000982', '수신상품건수', '수신_상품_건수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000983', '조합상품등록비트', '조합_상품_등록_비트');
+INSERT INTO TMP_STD_TERMS VALUES('T000000984', '경제가공상품미곡류매출금액', '경제_가공_상품_미곡류_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000985', '경제구매상품총매출금액', '경제_구매_상품_총_매출금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000986', '유통전자상품권구매금액', '유통_전자상품권_구매_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000987', '구매상품브랜드코드', '구매_상품_브랜드_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000988', '상품권최종이용일자', '상품권_최종_이용_일자');
+INSERT INTO TMP_STD_TERMS VALUES('T000000989', '농산물전자상품권반품금액', '농산물전자상품권_반품_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000990', '주택청약상품코드', '주택청약_상품_코드');
+INSERT INTO TMP_STD_TERMS VALUES('T000000991', '경리단상품여부', '경리단_상품_여부');
+INSERT INTO TMP_STD_TERMS VALUES('T000000992', '1만원권상품권금액', '1만원권_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000993', '신상품수주수량', '신상품_수주_수량');
+INSERT INTO TMP_STD_TERMS VALUES('T000000994', '3만원권상품권금액', '3만원권_상품권_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000995', '상품최저가입금액', '상품_최저_가입_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000000996', '쿠폰상품명', '쿠폰_상품명');
+INSERT INTO TMP_STD_TERMS VALUES('T000000997', '기타전자상품권반품전표입금매수', '기타전자상품권_반품_전표_입금_매수');
+INSERT INTO TMP_STD_TERMS VALUES('T000000998', '재고조사용취급상품매입단가', '재고_조사용_취급_상품_매입_단가');
+INSERT INTO TMP_STD_TERMS VALUES('T000000999', '기타전자상품권반품금액', '기타전자상품권_반품_금액');
+INSERT INTO TMP_STD_TERMS VALUES('T000001000', '재고상품여부', '재고_상품_여부');
+COMMIT;
+
+CREATE TABLE STD_TERMS
+AS
+SELECT *
+  FROM TMP_STD_TERMS
+UNION ALL  
+SELECT 'T'||LPAD(ROWNUM+1000, 9, '0') TERMS_ID
+     , REGEXP_SUBSTR(TERM_UNDERBAR_DELIMITED, '[^_]+', 1, RCNT) WORD
+     , TERM_UNDERBAR_DELIMITED
+  FROM (
+        SELECT /*+ NO_MERGE */
+               ROW_NUMBER() OVER(ORDER BY TERM_UNDERBAR_DELIMITED) SEQ, TERM_UNDERBAR_DELIMITED 
+        FROM TMP_STD_TERMS                                  
+        GROUP BY TERM_UNDERBAR_DELIMITED) A,
+       (SELECT LEVEL RCNT FROM DUAL CONNECT BY LEVEL <= 10)
+ WHERE RCNT <= REGEXP_COUNT(TERM_UNDERBAR_DELIMITED, '_') + 1;

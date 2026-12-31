@@ -1,0 +1,14 @@
+;;; 
+Import: Release 12.1.0.2.0 - Production on Fri Apr 13 21:20:06 2018
+
+Copyright (c) 1982, 2014, Oracle and/or its affiliates.  All rights reserved.
+;;; 
+Connected to: Oracle Database 12c Enterprise Edition Release 12.1.0.2.0 - 64bit Production
+With the Partitioning, OLAP, Advanced Analytics and Real Application Testing options
+Master table "SYSTEM"."SYS_IMPORT_FULL_01" successfully loaded/unloaded
+Starting "SYSTEM"."SYS_IMPORT_FULL_01":  system/******** directory=dir_dbawork dumpfile=employees_schema.dmp logfile=employees_tableonly_schemaimp.log remap_tablespace=TB_MIGTEST:TB_MIGDATA content=metadata_only exclude=INDEX, CONSTRAINT 
+Processing object type TABLE_EXPORT/TABLE/TABLE
+Processing object type TABLE_EXPORT/TABLE/GRANT/OWNER_GRANT/OBJECT_GRANT
+Processing object type TABLE_EXPORT/TABLE/STATISTICS/TABLE_STATISTICS
+Processing object type TABLE_EXPORT/TABLE/STATISTICS/MARKER
+Job "SYSTEM"."SYS_IMPORT_FULL_01" successfully completed at Fri Apr 13 21:25:49 2018 elapsed 0 00:05:42
