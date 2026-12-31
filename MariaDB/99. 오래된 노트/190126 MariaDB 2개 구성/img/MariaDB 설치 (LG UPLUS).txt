@@ -1,0 +1,242 @@
+MariaDB 설치
+
+1. MariaDB Binary Source 파일로 설치한다.
+2. User 및 Group 생성
+3. groupadd 로 dba 그룹 생성한다 (dba=501)
+4. useradd로 maria계정생성 -g 옵션으로 group을 dba로 설정한다, (uid=503)
+5. maria User의 Home은 시스템 기본 설정을 따른다.
+6. MariaDB 관리 계정은 maria:dba 하나를 기본으로 한다.
+
+
+  groupadd -g 501 dba
+  useradd -g dba -u 503 maria
+  
+  tar zxvf mariadb-5.5.31-linux-x86_64.tar.gz
+  mv mariadb-5.5.31-linux-x86_64 /MARIA/mariadb_5.5.31
+  ln -s /MARIA/mariadb_5.5.31 /MARIA/mariadb
+
+  chown -R maria.dba /MARIA /MARIA_DATA /MARIA_LOG
+  
+  back_log : 50 -> 1024
+  max_connections : 151 -> 2000
+  table_open_cache : 400 -> 10240
+  join_buffer_size : 131072 -> 2M
+  sort_buffer_size : 2097144 -> 1M
+  read_buffer_size : 131072 -> 2M
+  read_rnd_buffer_size : 262144 -> 8M
+  binlog_cache_size : 32768 -> 1M
+  transaction-isolation : REPEATABLE-READ -> READ-COMMITTED
+  sync_binlog : 0 -> 1
+  binlog_format : STATEMENT -> MIXED
+  general-log : 1 -> 0
+  expire_logs_days : 7 -> 7
+  long_query_time : 1 -> 1
+
+  innodb 설정
+  innodb_flush_method : Fdatasync -> ALL_O_DIRECT
+  innodb_log_file_size : 5242880 -> 512M
+  innodb_log_files_in_group : 2 -> 8
+  innodb_autoinc_lock_mod : 1 -> 1
+  innodb_buffer_pool_size : 134217728 -> 50% ~ 70% out of physical RAM
+  innodb_buffer_pool_instances : 1 -> 4
+
+  sql_mode 파라미터 
+  sql_mode : ANSI_QUOTES,STRICT_ALL_TABLES,STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION
+
+  MariaDB 엔진 Base 디렉토리 설정 (예 : /MARIA/mariadb)
+  인스턴스 포트 번호 설정 (포트는 33XX를 사용한다)
+  인스턴스 데이터 디렉토리 (예 : /MARIA_DATA)
+  인스턴스 로그 디렉토리 설정 (예 : /MARIA_LOG 밑의 binary, error, slow 등)
+  인스턴스 innoDB 버퍼 풀 크기 설정 (물리 메모리의 50% ~ 70%)
+  server-id = 1;
+
+  /etc/my.cnf에 설정하도록 한다.
+
+  
+  $ ./scripts/mysql_install_db --defaults-file=/etc/my.cnf datadir=/MARIA_DATA/DATA --user=maria
+
+
+  ll /MARIA_DATA/DATA
+  
+  MariaDB 실행
+  스크립트 파일을 복사
+  $ cp -p /MARIA/mariadb/support-files/mysql.server /etc/init.d/maria
+  
+  mysql.server로부터 복사된 maria 스크립트를 아래와 같이 수정한다.
+  basedir=/MARIA/mariadb
+  bindir=/MAIRA/mariadb/bin  
+
+  인스턴스 구동
+  $ service maria start
+
+  mysql_secure_installation 실행 (보안스크립트)
+  
+  mysql_secure_installation에 socket 경로를 수정한 후 적용한다.
+  # vi bin/mysql_secure_installation
+
+  basedir=/MARIA/mariadb
+  bindir=/MARIA/mariadb/bin
+
+  do_query(){
+	echo "$1" > $command
+	#sed 's,^,> ,' <$command #Debugging
+	$bindir/maria --defaults-file=$config --socket=/MARIA_DATA/mysql.sock <$ command
+  return $?
+  }
+
+  prepare
+  #find_maria_client
+  set_echo_compa
+
+  mysql_secure_installation 실행
+  # ./bin/mysql_secure_installation
+
+  
+  추가 보안 적용
+  /etc/my.cnf 권한은 640, 사용자는 maria:dba로 설정
+
+  mysqld_safe와 maria 의 권한은 750으로 변경
+  # chmod 750 /MARIA/mariadb/bin/mysqld_safe /MARIA/mariadb/bin/mysqld /etc/init.d.maria
+  
+  Log Rotate 설정
+  /MARIA/mariadb/support-files/mysql-log-rotate 파일을 /etc/logrotate.d 아래로 복사한 후 파일 내용을 아래와 같이 수정한다. 
+  
+  $ vi /etc/logrotate.d/mysql-log-rotate
+  # slow query log
+  /MARIA_LOG/slow/mysql-slow-query.log {
+	create 600 maria dba
+	notifempty
+	daily
+	rotate 30
+	missingok
+	copytruncate
+      postrotate
+	# just if mysqld is really running
+ 	if test -x /MARIA/mariadb/bin/mysqladmin && \
+ 	/MARIA/mariadb/bin/mysqladmin --socket=/MARIA_DATA/mysql.sock ping &> /dev/null 
+	then
+	/MARIA/mariadb/bin/mysqladmin --socket=/MARIA_DATA/mysql.sock flush-logs
+        fi
+      endscript
+  }  
+
+  # general log
+  /MARIA_LOG/general/mysql_general.log {
+	create 600 maria dba
+	notifempty
+	daily
+	rotate 30
+	missingok
+	copytruncate
+      postrotate
+	# just if mysqld is really running
+ 	if test -x /MARIA/mariadb/bin/mysqladmin && \
+ 	/MARIA/mariadb/bin/mysqladmin --socket=/MARIA_DATA/mysql.sock ping &> /dev/null 
+	then
+	/MARIA/mariadb/bin/mysqladmin --socket=/MARIA_DATA/mysql.sock flush-logs
+        fi
+      endscript
+  }  
+
+  /etc/my.cnf 파일수정
+  # vi /etc/my.cnf
+  password = root
+  user=root
+
+  mysql-log-rotate 테스트
+  $ logrotate -f /etc/logrotate.d/mysql-log-rotate
+
+  인스턴스 기동 종료.
+
+
+  필수계정 생성
+  SQL> GRANT SELECT ON *.* TO 'uplusadmin'@'모니터링서버_IP' identified by 'passwd'; (monyog 접속계정)
+  SQL> GRANT RELOAD, SHUTDOWN, REPLICATION CLIENT, LOCK TABLES ON *.* TO 'backup'@localhost identified by 'passwd' (Backup 계정)
+  SQL> GRANT RELOAD, SHUTDOWN, REPLICATION CLIENT, LOCK TABLES ON *.* TO 'backup'@'백업서버IP' identified by 'passwd' (Backup 계정)
+
+
+
+  Replication 구성
+
+  마스터노드 Down 가능한 경우
+  1. 마스터노드 Down
+  2. 데이터파일 복사
+  
+
+  1. 마스터노드 인스턴스 Down
+  $ service maria stop
+
+  마지막 binary 파일명 및 LSN 확인
+  $ ls -rlt /MARIA_LOG/binary (마지막 binary 파일명 확인)
+  $ tail -100f /MARIA_LOG/error/mysql.err (마지막 LSN 확인)
+  
+  마스터노드 데이터파일을 슬레이브로 복사 (슬레이브 노드에서 수행)
+  $ scp -r maria@adb1:/MARIA_DATA/ /MARIA_DATA
+
+  
+  마스터노드 Down이 어려운 경우
+  백업 복구 솔루션의 Full 백업본을 사용하여 슬레이브노드에 복구한다.
+  복구 후 replication 설정을 위해 백업/복구 솔루션 로그를 보고 적용 백업본의 마지막 바이너리로 그 파일명 및 LSN 번호를 확인해야 한다.
+
+
+  Replication 설정 
+
+  1. 마스터노드로부터 my.cnf 파일을 슬레이브노드로 복사
+  2. 다음 사항만 변경
+    1) server-id 설정
+       인스턴스 번호 설정, Replication 구성되는 마스터/슬레이브 노드 간에는 server-id가 모두 다른 번호를 가져야 하며, 다음 번호 규칙을 적용한다. 
+       마스터 인스턴스 번호 1 : 첫번째 슬레이브 인스턴스 번호는 101
+                                두번째 슬레이브 인스턴스 번호는 102
+       마스터 인스턴스 번호 12 : 첫번째 슬레이브 인스턴스 번호는 1201
+                                 두번째 슬레이브 인스턴스 번호는 1202
+    2) DB 파라미터에 read_only 추가
+       
+    모든 마스터/슬레이브 노드들의 설정은 위의 server-id 및 read_only 옵션만 다르고, 엔진위치, 데이터파일 위치, 포트 번호 등의 중요 구성은 동일하게 맞추어 설정하도록 한다
+    
+  3. 마스터/슬레이브 기동 후 Replication 유저 등록
+     //마스터노드
+     
+     SQL> GRANT REPLICATION SLAVE ON *.* TO 'repl'@'IP' identified by 'repl'
+     SQL> GRANT ALL ON *.* TO 'root'@'IP' identified by 'root';
+     SQL> flush privileges;
+
+     마스터 포지션 정보 확인
+     SQL> show master status; --> 이걸로 이중화를 설정한다. 서비스 시에는 이 값이 계속 변하게 되므로 서비스 없는 시간에 해야 함
+
+     //슬레이브노드
+     
+     SQL> GRANT REPLICATION SLAVE ON *.* TO 'repl'@'IP' identified by 'repl'
+     SQL> GRANT ALL ON *.* TO 'root'@'IP' identified by 'root';
+     SQL> flush privileges;
+
+  5. Replication 설정 (슬레이브노드)
+     SQL> change master to
+		master_host='10.1.1.157'
+		master_user='repl'
+		master_password='repl'
+		master_port='3301'
+		master_log_file='mysql-bin.000037'   //기록해놓은 마스터의 마지막 binlog 파일명
+		master_log_pos=1932;		     //기록해 놓은 마스터의 마지막 binlog LSN
+
+     SQL> start slave;
+
+     SQL> show slave status\G;
+
+   
+  
+
+
+percona-xtrabackup
+
+사전 설치파일 (RHEL6 기준)
+perl-DBD-MySQL-4.013-3.el6.x86_64
+perl-DBI-1.609-4.el6.x86_64
+perl-Time-HiRes-1.9721-136.el6.x86_64
+
+설치방법
+rpm -ivh percona-xtrabackup-2.1.8-733.rhel6.x86_64
+
+
+
+
+

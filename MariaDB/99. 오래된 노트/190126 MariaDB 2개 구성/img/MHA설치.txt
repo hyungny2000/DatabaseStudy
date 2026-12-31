@@ -1,0 +1,140 @@
+사전 구성요소
+
+DBMS : MariaDB의 Replication은 Async모드로 구성
+OS : Split-Brain을 방지하기 위한 Fence Device 구성
+N/W : 서비스망과 Replication 망 구분
+
+공통사항
+1. MHA의 사용자는 mysql로 설정
+2. maria 사용자로 ssh-keygen 설정 및 복사
+3. maria 사용자에 대한 sudo 설정 필요
+
+MHA Manager Node 구성
+/MHA : 필요크기에 따라 구성
+/MHA/$SERVICE_NAME : 서비스별로 디렉토리 생성
+/MHA/$SERVICE_NAME/logs : Manager Node의 로그파일 저장
+/MHA/$SERVICE_NAME/scripts : Custom Script 저장
+/MHA/$SERVICE_NAME/work : Manager Node의 Status 정보 저장
+/MHA/$SERVICE_NAME/remote : 각 node의 status 정보 
+/MHA/$SERVICE_NAME/conf : Manager Node의 conf 파일 저장
+/usr
+
+
+실행파일 설명 (/usr/bin)S
+masterha_check_repl : manager 프로세스 start하기 전 Replication Check 스크립트
+masterha_check_ssh : manager start 전 ssh 활성화 및 설정 체크 스크립트
+masterha_check_status : manager 프로세스 활성화 여부 체크 스크립트
+masterha_conf_host : host 추가 및 삭제 스크립트
+masterha_manager : manater 프로세스 start 스크립트
+masterha_master_monotor : MHA 상세 설정 상태를 log 파일에 기록하는 스크립트
+masterha_master_switch : Master Server 원복 Failback 스크립트
+master_secondary_check: Slave 서버를 Master 서버로 사용 가능한지 확인하는 스크립트
+masterha_stop : manager 프로세스 stop 스크립트
+
+스크립트 설명
+master_ip_failover : MHA VIP 컨트롤을 위한 스크립트
+master_ip_online_change : MHA VIP 컨트롤을 위한 스크립트
+
+
+MHA 설치순서
+1. maria 사용자로 ssh-keygen 생성 및 복사
+2. maria 사용자에 대한 sudo 설정
+3. MariaDB Replication 설정
+4. MHA 실행을 위한 공통 perl 모듈 설치
+5. MHA Manager/Node 프로그램 다운로드 및 설치
+6. ssh 및 Replication check
+7. custom scripts 설정
+8. MHA Manager Process 기동
+
+
+1. ssh 설정
+# vi /etc/ssh/sshd_config 파일 수정
+
+#RSAAuthentication yes
+#PubkeyAuthentication yes
+#AuthorizedKeysFile .ssh/authorized_keys
+
+주석해제 후 저장
+
+
+# service sshd restart
+
+
+$ cd ./ssh
+$ ssh-keygen -b 1024 -t rsa (이후 모두 Enter)
+
+생성된 id_rsa.pub 파일을 MasterDB 및 SlaveDB로 복사
+$ ssh-copy-id $MasterDB_hostname
+
+
+sudo 설정
+visudo 명령으로 아래와 같이 수정
+
+# visudo
+##주석처리
+#Defaults requiretty
+
+##추가내용
+Cmnd_Alias VIP = /sbin/ip
+maria  ALL=(ALL)  NOPASSWD: VIP
+Cmnd_Alias ARP = /sbin/arping
+maria  ALL=(ALL)  NOPASSWD: ARP
+
+
+
+/etc/hosts 파일 등록
+# vi /etc/hosts
+
+각 노드의 hostname 등록
+
+
+
+perl 모듈 설치 (Manager Node에 설치)
+cpan.org 또는 redhat portal에서 다운 가능
+
+perl-Email-Date-Format-1002-5.el6.noarch.rpm
+perl-MIME-Types-1.28-2.el6.noarch.rpm
+perl-TimeDate-1.16-11.1.el6.noarch.rpm
+perl-MailTools-2.04-4..el6.noarch.rpm
+perl-MIME-Lite-3.027-2..el6.noarch.rpm
+perl-Mail-Sender-0.8.16-3.el6.noarch.rpm
+perl-Mail-SendMail-0.79-12.el6.noarch.rpm
+perl-Params-Validate-0.92-3.el6.noarch.rpm
+perl-Log-Dispatch-2.27-1.el6.noarch.rpm
+perl-DBD0MySQL
+perl-DBI
+
+yum 불가시 아래 순서대로 rpm 수행
+
+rpm -ivh perl-Email-Date-Format-1002-5.el6.noarch.rpm
+rpm -ivh perl-MIME-Types-1.28-2.el6.noarch.rpm
+rpm -ivh perl-TimeDate-1.16-11.1.el6.noarch.rpm
+rpm -ivh perl-MailTools-2.04-4..el6.noarch.rpm
+rpm -ivh perl-MIME-Lite-3.027-2..el6.noarch.rpm
+rpm -ivh perl-Mail-Sender-0.8.16-3.el6.noarch.rpm
+rpm -ivh perl-Mail-SendMail-0.79-12.el6.noarch.rpm
+rpm -ivh perl-Params-Validate-0.92-3.el6.noarch.rpm
+rpm -ivh perl-Log-Dispatch-2.27-1.el6.noarch.rpm
+
+rpm -ivh mha4mysql-node-0.54-0.el6.noarch.rpm
+rpm -ivh mha4mysql-manager-0.55-0.el6.noarch.rpm
+
+
+MHA Node 설치 (관제대상 Master, Slave에 설치)
+
+yum clean all
+yum install perl-DBD-MySQL perl-Config-Tiny perl-Log-Dispatch perl-Parallel-ForkManager
+
+ mha4mysql-node와 mha4mysql-manager 다운 및 설치
+
+
+
+
+
+
+
+
+
+
+
+
